@@ -459,6 +459,7 @@ All state is in `C:\ProgramData\NetWatch`:
 | `data\netwatch.db` | Configuration: devices, interfaces, credentials (encrypted), rules, alerts, users, settings, audit, report schedules |
 | `data\events.db` | Device events, syslog, traps, Windows and DC security events |
 | `data\metrics.db` | Performance history |
+| `data\endpoints.db` | PCs: inventories, file lists, change history, quarantine actions, machine-token hashes, enrollment key (backed up only by builds with the BUG-011 fix, after the published 2.0.4 installer) |
 | `appsettings.json` | Port and certificate settings |
 | `certs\` | TLS certificate (private key encrypted) |
 | `backups\` | Backups (default location) |

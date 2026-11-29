@@ -158,6 +158,7 @@ public sealed partial class BackupService : BackgroundService
             {
                 Snapshot(_paths.ConfigDb, Path.Combine(work, "data", "netwatch.db"));
                 Snapshot(_paths.EventsDb, Path.Combine(work, "data", "events.db"));
+                Snapshot(_paths.EndpointsDb, Path.Combine(work, "data", "endpoints.db")); // skipped when no PC ever reported
                 if (s.IncludeMetrics)
                 {
                     Snapshot(_paths.MetricsDb, Path.Combine(work, "data", "metrics.db"));
@@ -363,7 +364,10 @@ public sealed partial class BackupService : BackgroundService
 /// </summary>
 public static class BackupRestore
 {
-    private static readonly string[] Allowed = ["data/netwatch.db", "data/events.db", "data/metrics.db", "appsettings.json", "manifest.json", PortableSecrets.FileName];
+    /// <summary>Databases a backup can contain. One that is missing from a backup (older backups have no endpoints.db) is left as it is.</summary>
+    internal static readonly string[] Databases = ["netwatch.db", "events.db", "metrics.db", "endpoints.db"];
+
+    private static readonly string[] Allowed = [.. Databases.Select(d => "data/" + d), "appsettings.json", "manifest.json", PortableSecrets.FileName];
 
     /// <summary>Checks a backup (manifest, checksums, allow-list, optional portable-credential password) without changing anything.</summary>
     public static BackupManifest Validate(string zipPath, string? password = null)
@@ -479,12 +483,12 @@ public static class BackupRestore
             // Keep the current state next to the data folder, then move the backup in.
             var keep = Path.Combine(paths.Root, $"before-restore-{DateTime.Now:yyyyMMdd-HHmmss}");
             Directory.CreateDirectory(Path.Combine(keep, "data"));
-            foreach (var db in new[] { "netwatch.db", "events.db", "metrics.db" })
+            foreach (var db in Databases)
             {
                 var staged = Path.Combine(stage, "data", db);
                 if (!File.Exists(staged))
                 {
-                    continue; // e.g. no metrics in the backup: keep the current history
+                    continue; // e.g. no metrics, or a backup from before 2.0.2 without endpoints: keep the current data
                 }
 
                 foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })

@@ -31,6 +31,9 @@ public sealed class NetWatchPaths
     public string ConfigDb => Path.Combine(DataDir, "netwatch.db");
     public string MetricsDb => Path.Combine(DataDir, "metrics.db");
     public string EventsDb => Path.Combine(DataDir, "events.db");
+
+    /// <summary>Endpoint (PC) inventory, file lists, change history, remediation actions and the enrollment key.</summary>
+    public string EndpointsDb => Path.Combine(DataDir, "endpoints.db");
     public string SettingsFile => Path.Combine(Root, "appsettings.json");
     public string InitialAdminPasswordFile => Path.Combine(Root, "initial-admin-password.txt");
 

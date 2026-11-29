@@ -1,4 +1,4 @@
-# NetWatch 2.0.0 — bug list (release QA, 2026-11-22)
+# HIT SIEM — bug list (release QA 2.0.0, 2026-11-22; updated 2026-11-29 for 2.0.4)
 
 Severity: **Critical** crash, data loss, security hole, install/upgrade fails, collection stops · **High** feature does
 not work, wrong/missed alerts, wrong data · **Medium** works with errors or a bad workaround, UI problem that blocks a
@@ -19,9 +19,12 @@ black-box test → commit.
 | BUG-008 | High | `build.ps1 -Offline` fails at the test step (`dotnet test` has no `--source`) | Fixed | offline build re-run with empty NuGet cache and network blocked (TEST_RESULTS AIR-03) |
 | BUG-009 | **Critical** | Reinstall/upgrade leaves every existing data file with an empty ACL; the service cannot start (found by the first real install, after rc1) | Fixed in rc2 (`7b6b9d8`); **verified** on the owner's PC | `QaInstallerAclTests` (3 tests) |
 | BUG-010 | Low | Alert engine counted signals as processed before the resulting alerts were saved; alert tests failed intermittently under load (stopped the rc build twice) | Fixed (`AlertManager`) | `QaAlertLifecycleTests.Processed_signal_count_never_runs_ahead_of_the_stored_alerts` (fails reliably without the fix) |
+| BUG-011 | High | Backups leave out `endpoints.db`; after a restore or server move every PC is refused and endpoint data is gone (2.0.2–2.0.4) | Fixed in the source 2026-11-29; **not yet in a published installer** | `Wp8BackupTests.Backup_and_restore_include_the_endpoint_database_so_enrolled_pcs_keep_reporting` (fails without the fix), `Restoring_a_backup_without_endpoints_keeps_the_current_endpoint_database`, `Enrollment_key_from_another_server_is_replaced_and_enrolled_pcs_keep_their_tokens` |
 
-Totals: found 10 (Critical 1, High 1, Medium 4, Low 4) · fixed 9 · **open 1 Medium (BUG-006)**. BUG-009 was found after the
-QA run, by the first real installation; its fix is in `2.0.0-rc2` and was verified by reinstalling rc2 over the damaged folder.
+Totals: found 11 (Critical 1, High 2, Medium 4, Low 4) · fixed 10 · **open 1 Medium (BUG-006)**. The BUG-011 fix
+still has to reach users in a new installer build.
+BUG-009 was found after the QA run, by the first real installation; its fix is in `2.0.0-rc2` and was verified by
+reinstalling rc2 over the damaged folder. BUG-011 was found on 2026-11-29 while preparing the 2.0.4 release report.
 
 ---
 
@@ -149,6 +152,57 @@ QA run, by the first real installation; its fix is in `2.0.0-rc2` and was verifi
   checks the database, 25 raise/resolve rounds; fails on the first round without the fix. Alert tests 5× and the full
   suite 2× green afterwards.
 
+## BUG-011 — Backups leave out the endpoint database (High, fixed in the source)
+
+- **Found:** 2026-11-29, preparing the 2.0.4 release report. Affects 2.0.2, 2.0.3 and 2.0.4 (endpoint inventory).
+- **Steps:**
+  1. Simulator (`--simulate`) with endpoints reporting.
+  2. Settings → Backup → *Backup now*.
+  3. Download the zip and list its entries.
+- **Expected:** the backup contains every database, including `data/endpoints.db`.
+- **Actual:** 2.0.4 backup `netwatch-backup-20261129-234124-manual.zip` holds `appsettings.json`, `manifest.json`,
+  the certificate files, `data/events.db`, `data/metrics.db` and `data/netwatch.db`. It has **no `endpoints.db`**,
+  although the running instance had 20 endpoints and `data/endpoints.db` existed. `BackupService` snapshots only
+  `ConfigDb`, `EventsDb` and `MetricsDb`, and the restore list (`Allowed`, the `netwatch.db / events.db /
+  metrics.db` loop) has no entry for it either.
+- **Impact** (the PC side is from reading the code, not run):
+  - After a restore on a new server, or after `endpoints.db` is lost, all endpoint data is gone: inventories, file
+    lists, change history, quarantine actions and the enrollment key.
+  - Every PC keeps sending its saved machine token. `EndpointIngestService` finds no machine and asks for the
+    enrollment key, which the script never sends while it holds a token (`HitSiemInventory.ps1`: key only when no
+    token). So each PC is refused with HTTP 401 on every run.
+  - Endpoints → *Reset enrollment* cannot help, because the server has no row for the machine. The token must be
+    deleted on every PC (`HKLM\SOFTWARE\HIT SIEM\Endpoint`, value `Token`), and a new kit is needed because the
+    enrollment key is new.
+  - Monitoring of switches, servers, VMware and DCs is not affected.
+- **Severity:** High: the endpoint feature stops working after a restore and the product offers no fix. It could be
+  rated Critical as data loss, since the backups silently miss data.
+- **Fix (2026-11-29):**
+  - `BackupService` snapshots `endpoints.db` with `VACUUM INTO` like the other databases (skipped when no PC ever
+    reported).
+  - Restore accepts and restores it; a backup without it (published 2.0.2–2.0.4 installers, 2.0.0) leaves the
+    current file in place.
+  - `NetWatchPaths.EndpointsDb` names the file in one place.
+  - `EndpointStore.EnrollmentKey()` replaces a key it cannot decrypt (DPAPI from another server) instead of
+    failing, so kits can be downloaded and enrolled PCs keep reporting with their tokens.
+  - Not changed: the script still sends only its token once it has one. A PC whose token the server does not know
+    still needs its `Token` value deleted. That only happens now if `endpoints.db` itself is lost without a
+    backup.
+- **Regression tests** (`Wp8BackupTests`):
+  - `Backup_and_restore_include_the_endpoint_database_so_enrolled_pcs_keep_reporting`: the backup contains it; after
+    losing the file and restoring, the PC’s token matches again and the enrollment key is the same. It fails
+    without the fix (“Assert.NotNull() Failure”).
+  - `Restoring_a_backup_without_endpoints_keeps_the_current_endpoint_database`.
+  - `Enrollment_key_from_another_server_is_replaced_and_enrolled_pcs_keep_their_tokens`.
+- **Verified:**
+  - Full build 0 warnings; xUnit 394/394.
+  - On the simulator, the backup `netwatch-backup-20261129-235606-manual.zip` contains `data/endpoints.db`.
+  - Deleted `endpoints.db`, then ran `NetWatch.Service --restore <zip>`, then restarted: 20 of 20 PCs listed and
+    enrolled, the same enrollment-key fingerprint, and file search working.
+- **Status:** fixed in the source; the published 2.0.2–2.0.4 installers still have the bug, so a new installer
+  build is needed. Moving to a new server also needs a new deployment kit for the PCs when the certificate or
+  server address changes (they pin both); see backup-restore-guide.md.
+
 ## Not bugs (investigated)
 
 | Observation | Why it is correct |
@@ -158,3 +212,5 @@ QA run, by the first real installation; its fix is in `2.0.0-rc2` and was verifi
 | Hung vCenter shows the device *Up* for the first minutes | Device status is ICMP; the "vCenter/ESXi API not reachable" rule has a 180 s duration and fired as designed |
 | Report for a 26-year range refused (400) | Report period is limited to 366 days by design |
 | Poll interval below 15 s accepted | It is clamped to 15 s (checked: stored value ≥ 15) |
+| Endpoint process search with one character returns 400 (2.0.4) | A search needs at least 2 characters by design |
+| No device names next to MAC addresses in the simulator (2.0.4) | The simulated PCs are not monitored devices and the simulator’s DNS has no answers; the name order is unit-tested. To confirm in the pilot (SW-33) |

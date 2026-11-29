@@ -95,7 +95,7 @@ public sealed class EndpointStore
     private readonly SemaphoreSlim _write = new(1, 1);
 
     public EndpointStore(NetWatchPaths paths, ISecretProtector protector)
-        : this(Path.Combine(paths.DataDir, "endpoints.db"), protector)
+        : this(paths.EndpointsDb, protector)
     {
     }
 
@@ -180,13 +180,26 @@ public sealed class EndpointStore
 
     // ---------------------------------------------------------------- enrollment key and tokens
 
-    /// <summary>The enrollment key written into the deployment kit; created on first use.</summary>
+    /// <summary>
+    /// The enrollment key written into the deployment kit; created on first use. A key that cannot be decrypted
+    /// (DPAPI is per machine: a backup restored on another server) is replaced by a new one. Enrolled machines keep
+    /// reporting with their own tokens; only new machines need the new deployment kit.
+    /// </summary>
     public string EnrollmentKey()
     {
-        using var c = Open();
-        if (Scalar(c, "SELECT value FROM meta WHERE key = $k", ("$k", KeyMeta)) is byte[] stored)
+        using (var c = Open())
         {
-            return _protector.Unprotect(stored);
+            if (Scalar(c, "SELECT value FROM meta WHERE key = $k", ("$k", KeyMeta)) is byte[] stored)
+            {
+                try
+                {
+                    return _protector.Unprotect(stored);
+                }
+                catch (CryptographicException)
+                {
+                    // Encrypted for another machine: fall through and issue a new key.
+                }
+            }
         }
 
         return RotateEnrollmentKey();

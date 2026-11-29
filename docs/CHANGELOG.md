@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Backups include the endpoint database (BUG-011, High).** Backups from 2.0.2–2.0.4 left out `endpoints.db`, so a
+  restore lost all PC data and every PC was refused afterwards. Backup and restore now include it; restoring an
+  older backup without it keeps the current file. An enrollment key encrypted on another server is replaced
+  automatically; enrolled PCs keep their tokens. After moving to a new server with a new certificate or address,
+  give the PCs the new deployment kit’s `hitsiem-endpoint.json`.
+
 ## 2.0.4 (2026-11-27)
 
 - **Endpoint quarantine (opt-in):** admins can quarantine a listed file on a PC (script 1.2) — it is moved to a

@@ -3,14 +3,15 @@
 ## What is backed up
 
 One zip per backup, `netwatch-backup-YYYYMMDD-HHMMSS[-manual|-portable].zip`, with consistent copies of the
-three databases (taken while NetWatch keeps running), `appsettings.json`, the certificate folder and a
+databases (taken while NetWatch keeps running), `appsettings.json`, the certificate folder and a
 `manifest.json` with a SHA-256 checksum of every file.
 
 | Database | Content |
 |---|---|
 | `netwatch.db` | devices, credentials (encrypted), rules, alerts, users, settings, audit, schedules |
-| `events.db` | device events, syslog, traps, Windows and DC security events |
+| `events.db` | device events, syslog, traps, Windows and DC security events, forwarded PC events |
 | `metrics.db` | performance history (can be left out; usually the largest file) |
+| `endpoints.db` | PCs (since 2.0.2): inventories, file lists, change history, quarantine actions, machine-token hashes and the enrollment key. Included in backups made by builds with the BUG-011 fix (after the published 2.0.4 installer). Backups from the published 2.0.2–2.0.4 installers do not contain it; restoring one of those keeps the current `endpoints.db`. |
 
 ## Automatic backups
 
@@ -58,3 +59,8 @@ refuses to run while NetWatch runs on the same data folder.
    first start to get a new one, or import your internal-CA certificate (*Settings → System status → HTTPS
    certificate*).
 4. Check *Settings → Notifications* (SMTP password) and run *Settings → Pilot tools* tests.
+5. PCs (endpoint inventory): enrolled PCs keep their tokens, which are restored with `endpoints.db`. But the
+   script on each PC pins HIT SIEM’s certificate thumbprint and holds the server address. If either changed
+   (new certificate in step 3, new name or IP), download a new deployment kit (*Endpoints → Deployment*) and
+   replace `hitsiem-endpoint.json` in NETLOGON. The enrollment key is encrypted for the old server, so the new
+   server issues a new one automatically: PCs already enrolled are not affected, and new PCs need the new kit.

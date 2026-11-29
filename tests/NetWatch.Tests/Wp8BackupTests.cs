@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using NetWatch.Collectors.Endpoints;
 using NetWatch.Core;
 using NetWatch.Core.Abstractions;
 using NetWatch.Core.Configuration;
@@ -169,5 +170,106 @@ public sealed class Wp8BackupTests : IAsyncLifetime
         Assert.Throws<InvalidDataException>(() => BackupRestore.Validate(damaged, Password)); // no portable export in this backup
         Assert.Equal(14, new BackupSettings().KeepCount);
         Assert.Equal("02:00", new BackupSettings().DailyAt);
+    }
+
+    // ---------------------------------------------------------------- BUG-011: the endpoint database
+
+    [Fact]
+    public async Task Backup_and_restore_include_the_endpoint_database_so_enrolled_pcs_keep_reporting()
+    {
+        var protector = _sp.GetRequiredService<ISecretProtector>();
+        var store = new EndpointStore(_paths, protector);
+        var key = store.EnrollmentKey();
+        await store.EnrollAsync("machine-bak-0001", "PC-0001", "CORP", EndpointStore.HashToken("token-of-pc-0001"), DateTime.UtcNow);
+        SqliteConnection.ClearAllPools();
+
+        var backups = _sp.GetRequiredService<BackupService>();
+        var info = await backups.CreateAsync("manual", CancellationToken.None);
+        var zipPath = backups.PathOf(info.Name)!;
+        using (var zip = ZipFile.OpenRead(zipPath))
+        {
+            Assert.NotNull(zip.GetEntry("data/endpoints.db"));
+        }
+
+        Assert.Contains(BackupRestore.Validate(zipPath).Files, f => f.Path == "data/endpoints.db");
+
+        // The endpoint database is lost (or this is a new server): a fresh one knows no PC and has another key.
+        DeleteEndpointDatabase();
+        var empty = new EndpointStore(_paths, protector);
+        Assert.Null(empty.FindByMachine("machine-bak-0001"));
+        Assert.NotEqual(key, empty.EnrollmentKey());
+        SqliteConnection.ClearAllPools();
+
+        BackupRestore.Restore(zipPath, _paths);
+
+        var restored = new EndpointStore(_paths, protector);
+        var row = restored.FindByMachine("machine-bak-0001");
+        Assert.NotNull(row);
+        Assert.True(EndpointStore.TokenMatches("token-of-pc-0001", row!.TokenHash)); // the PC's saved token is accepted again
+        Assert.Equal(key, restored.EnrollmentKey());                                  // existing deployment kits keep working
+        SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
+    public async Task Restoring_a_backup_without_endpoints_keeps_the_current_endpoint_database()
+    {
+        // Backups from 2.0.0 (and any backup made before a PC first reported) have no endpoints.db.
+        var backups = _sp.GetRequiredService<BackupService>();
+        var info = await backups.CreateAsync("manual", CancellationToken.None);
+        var zipPath = backups.PathOf(info.Name)!;
+        using (var zip = ZipFile.OpenRead(zipPath))
+        {
+            Assert.Null(zip.GetEntry("data/endpoints.db"));
+        }
+
+        var protector = _sp.GetRequiredService<ISecretProtector>();
+        var store = new EndpointStore(_paths, protector);
+        await store.EnrollAsync("machine-keep-0001", "PC-KEEP", "CORP", EndpointStore.HashToken("token-keep"), DateTime.UtcNow);
+        SqliteConnection.ClearAllPools();
+
+        BackupRestore.Restore(zipPath, _paths);
+
+        Assert.NotNull(new EndpointStore(_paths, protector).FindByMachine("machine-keep-0001"));
+        SqliteConnection.ClearAllPools();
+    }
+
+    [Fact]
+    public async Task Enrollment_key_from_another_server_is_replaced_and_enrolled_pcs_keep_their_tokens()
+    {
+        var store = new EndpointStore(_paths, _sp.GetRequiredService<ISecretProtector>());
+        var original = store.EnrollmentKey();
+        await store.EnrollAsync("machine-move-0001", "PC-MOVE", "CORP", EndpointStore.HashToken("token-move"), DateTime.UtcNow);
+        SqliteConnection.ClearAllPools();
+
+        // On another server DPAPI cannot decrypt the stored key.
+        var moved = new EndpointStore(_paths, new OtherServerProtector());
+        var replacement = moved.EnrollmentKey();
+        Assert.NotEqual(original, replacement);
+        Assert.True(moved.IsEnrollmentKey(replacement));
+        Assert.False(moved.IsEnrollmentKey(original));
+        Assert.True(EndpointStore.TokenMatches("token-move", moved.FindByMachine("machine-move-0001")!.TokenHash));
+        SqliteConnection.ClearAllPools();
+    }
+
+    private void DeleteEndpointDatabase()
+    {
+        SqliteConnection.ClearAllPools();
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+        {
+            File.Delete(_paths.EndpointsDb + suffix);
+        }
+    }
+
+    /// <summary>Protects like another server: it can only decrypt what it encrypted itself.</summary>
+    private sealed class OtherServerProtector : ISecretProtector
+    {
+        private static readonly byte[] Marker = "other-server:"u8.ToArray();
+
+        public byte[] Protect(string plaintext) => [.. Marker, .. System.Text.Encoding.UTF8.GetBytes(plaintext)];
+
+        public string Unprotect(byte[] protectedData) =>
+            protectedData.AsSpan().StartsWith(Marker)
+                ? System.Text.Encoding.UTF8.GetString(protectedData, Marker.Length, protectedData.Length - Marker.Length)
+                : throw new CryptographicException("The data was protected on another machine.");
     }
 }
