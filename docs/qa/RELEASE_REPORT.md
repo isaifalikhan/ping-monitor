@@ -1,3 +1,6 @@
+> **Superseded for the current version:** see [RELEASE_REPORT_2.0.4.md](RELEASE_REPORT_2.0.4.md) (2026-11-29, HIT SIEM
+> 2.0.4, still NO-GO). This report stays as the record of the 2.0.0 release QA.
+
 **NO-GO** — NetWatch 2.0.0 is not yet cleared for installation in the production network. The product is complete and
 passes every test that could be run here (304/304 automated, 53/53 black-box on the release exe), but the installer
 has never been executed on Windows Server 2022, one Medium bug (BUG-006) is open, and 12 test cases could not be run

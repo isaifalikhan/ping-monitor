@@ -1,6 +1,18 @@
-# NetWatch 2.0.0 — Feature list
+# HIT SIEM 2.0.4 — Feature list
 
-This list was compiled on 2026-11-22 from the source code (Core, Data, Alerts, Collectors, Web API and React UI,
+**Revision 2026-11-29 (2.0.4).** The product is now called HIT SIEM. This revision adds the 19 features released
+in 2.0.2–2.0.4: PLT-13, SW-28 to SW-33, and the new section 14 (Endpoints, EP-01 to EP-12). It also adds endpoint
+rules A-62 to A-79 to table A and updates tables B and C. Every other entry is unchanged from the 2.0.0 list apart
+from the product name. The new entries were compiled from the code and commits since `v2.0.0-rc2` and checked at
+commit `000f5bb`:
+- the full automated suite ran (xUnit 391/391, vitest 11/11);
+- the Release build had 0 errors and 0 warnings;
+- the new endpoints were called on a simulator instance (205 devices including 17 workstations and 20 reporting
+  endpoints; port 8463, because an installed HIT SIEM service held 8443).
+
+The release status is in [qa/RELEASE_REPORT_2.0.4.md](qa/RELEASE_REPORT_2.0.4.md).
+
+**2.0.0 list (2026-11-22).** Compiled from the source code (Core, Data, Alerts, Collectors, Web API and React UI,
 Service, installer script, tests) and the database schema and built-in rules, then checked against a running
 instance in simulator mode (`--simulate`, commit `ddd3912`, 188 devices, 6,332 interfaces).
 
@@ -8,7 +20,7 @@ instance in simulator mode (`--simulate`, commit `ddd3912`, 188 devices, 6,332 i
 with data), the action endpoints were exercised (all 7 reports in PDF and CSV, manual and portable backups, ping
 connection test, subnet discovery, diagnostic bundle, rate limiting), and the full automated suite ran (304/304
 passed). Screens were checked through their code and APIs; they could not be opened in a browser in this run
-because the browser on the build PC does not trust NetWatch’s self-signed certificate.
+because the browser on the build PC does not trust HIT SIEM’s self-signed certificate.
 
 ## Status legend
 
@@ -21,8 +33,8 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 ## Terms used
 
-- **SNMP** (Simple Network Management Protocol): how NetWatch reads switches; **MIB** = the list of values a device publishes; **OID** = the numeric address of one value.
-- **WinRM / WMI**: Windows remote management; NetWatch asks Windows for its counters with WMI queries carried over WinRM (or over **DCOM**, the older RPC transport).
+- **SNMP** (Simple Network Management Protocol): how HIT SIEM reads switches; **MIB** = the list of values a device publishes; **OID** = the numeric address of one value.
+- **WinRM / WMI**: Windows remote management; HIT SIEM asks Windows for its counters with WMI queries carried over WinRM (or over **DCOM**, the older RPC transport).
 - **Redfish**: the standard REST API of server management controllers (HPE **iLO**, Dell **iDRAC**).
 - **WEF** (Windows Event Forwarding): DCs push their events to a collector instead of being read remotely.
 - **PDC emulator**: the DC that is the time source of the domain; **FSMO**: the special roles some DCs hold.
@@ -34,20 +46,22 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Section | Features | ✅ | 🟡 | 🧪 |
 |---|---|---|---|---|
-| 1. Platform | 12 | 9 | 3 | 0 |
+| 1. Platform | 13 | 10 | 3 | 0 |
 | 2. Security | 13 | 12 | 0 | 1 |
 | 3. Device inventory | 10 | 9 | 0 | 1 |
-| 4. Switch monitoring | 27 | 9 | 1 | 17 |
+| 4. Switch monitoring | 33 | 11 | 1 | 21 |
 | 5. Server monitoring | 15 | 0 | 2 | 13 |
 | 6. VMware monitoring | 11 | 1 | 0 | 10 |
 | 7. Domain controller monitoring | 18 | 9 | 0 | 9 |
 | 8. Alerting | 20 | 18 | 0 | 2 |
 | 9. Dashboards and UI | 17 | 16 | 1 | 0 |
 | 10. Reports | 12 | 10 | 1 | 1 |
-| 11. Backup and restore | 7 | 6 | 0 | 1 |
+| 11. Backup and restore | 7 | 4 | 2 | 1 |
 | 12. Pilot and support tools | 5 | 5 | 0 | 0 |
 | 13. Installation and upgrade | 8 | 2 | 1 | 5 |
-| **Total available** | **175** | **106** | **9** | **60** |
+| 14. Endpoints (Windows PCs) | 12 | 8 | 0 | 4 |
+| **Total available** | **194** | **115** | **11** | **68** |
+| of which new in 2.0.2–2.0.4 | 19 | 11 | 0 | 8 |
 | ⛔ Not available (table G) | 8 | | | |
 
 ## 1. Platform
@@ -56,10 +70,10 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | NetWatch runs as one self-contained Windows service ("NetWatch Monitoring Service") that hosts the collectors, the alert engine and the web console in a single process. No .NET runtime, IIS or SQL Server is needed. |
+| What it does | HIT SIEM runs as one self-contained Windows service (display name “HIT SIEM”, service name `NetWatch`) that hosts the collectors, the alert engine and the web console in a single process. No .NET runtime, IIS or SQL Server is needed. |
 | How it works | .NET 10 single-file `NetWatch.Service.exe`, `UseWindowsService`; runs as LocalSystem; start type *Automatic (Delayed Start)*; recovery: restart after 60 s, 60 s, 300 s (reset after 24 h). |
 | What you see | Settings → System status (version, start time). |
-| Alerts | “NetWatch self-check failing” (A-61) covers the service’s own health. |
+| Alerts | “HIT SIEM self-check failing” (A-61) covers the service’s own health. |
 | Configuration | `C:\ProgramData\NetWatch\appsettings.json`: `Https:Port` (8443), certificate, `Logging`, `Simulator:Enabled`. Command-line options: see PIL-04/PIL-05. |
 | Requirements | Windows Server 2019/2022/2025 or Windows 10 1809+/11, 64-bit (installer `MinVersion=10.0.17763`). |
 | Permissions | Status page: Admin. |
@@ -82,7 +96,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | The browser console is served by NetWatch itself over HTTPS only. |
+| What it does | The browser console is served by HIT SIEM itself over HTTPS only. |
 | How it works | Kestrel on TCP **8443** (all addresses), TLS 1.2 and 1.3, HTTP/1.1 + HTTP/2, no `Server` header, request body limit 10 MB, 1,000 concurrent connections. The React UI is embedded in the exe. |
 | What you see | Every page. |
 | Alerts | “Web certificate” self-check warns 30 days before expiry (A-61). |
@@ -121,8 +135,8 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | All data is kept in three local SQLite files: configuration, metrics and events. |
-| How it works | SQLite (WAL mode). `netwatch.db` (EF Core: inventory, rules, alerts, users, settings), `metrics.db` (sharded time series), `events.db` (device events, syslog, traps, Windows events, DC security events). Schema upgrades run automatically at start. |
+| What it does | All data is kept in local SQLite files: configuration, metrics and events, plus `endpoints.db` for PCs since 2.0.2. |
+| How it works | SQLite (WAL mode). `netwatch.db` (EF Core: inventory, rules, alerts, users, settings), `metrics.db` (sharded time series), `events.db` (device events, syslog, traps, Windows events, DC security events, forwarded PC events), `endpoints.db` (PC inventories, file lists, changes, quarantine actions, token hashes, enrollment key; since 2.0.2). Schema upgrades run automatically at start. |
 | What you see | Settings → System status → storage sizes. |
 | Alerts | “Metric storage” self-check. |
 | Configuration | — |
@@ -173,10 +187,10 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | NetWatch checks its own health and raises an alert when a check fails. It creates a device for itself (“<server> (NetWatch)”). |
+| What it does | HIT SIEM checks its own health and raises an alert when a check fails. It creates a device for itself (“<server> (HIT SIEM)”). |
 | How it works | Ten checks: Data disk, Polling, Metric storage, Alert engine, Syslog/trap intake, Web certificate, Backups, Scheduled reports, Notifications, Event forwarding (only when WEF is used). |
 | What you see | Settings → System status → self-checks; self device on Devices. |
-| Alerts | A-61 “NetWatch self-check failing” (Major, after 2 min). |
+| Alerts | A-61 “HIT SIEM self-check failing” (Major, after 2 min). |
 | Configuration | Settings → System: free disk < 10 % or < 5 GB; certificate warning 30 days; max backup age 36 h. |
 | Requirements | — |
 | Permissions | View: Viewer, Operator, Admin · Change: Admin |
@@ -186,7 +200,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | NetWatch never contacts the internet: no CDN, web fonts, telemetry, update checks or online certificate revocation. |
+| What it does | HIT SIEM never contacts the internet: no CDN, web fonts, telemetry, update checks or online certificate revocation. |
 | How it works | UI build fails on any external URL (`check-offline.mjs`); vendor OIDs are built in (no MIB files); outgoing TLS uses revocation *NoCheck* or *Offline* only, certificate downloads disabled, 2 s retrieval timeout; alert sounds are synthesised in the browser. |
 | What you see | Settings → General → Security → Certificate revocation. |
 | Alerts | — |
@@ -208,13 +222,28 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | Permissions | — |
 | Status | 🟡 Limited — Time zone is fixed to PKT; it cannot be changed in settings. |
 
+#### PLT-13 · Product name and logo
+
+*New since 2.0.0; first released in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | The product is branded HIT SIEM (Heavy Industries Taxila) with the HIT logo. |
+| How it works | Logo in the console header, sign-in page and browser tab; icon on `NetWatch.Service.exe`, the installer, the Start-menu *HIT SIEM Dashboard* shortcut and Apps & features; service display name “HIT SIEM”; installer `HIT-SIEM-Setup-<version>.exe`. Internal names (service `NetWatch`, `C:\Program Files\NetWatch`, `C:\ProgramData\NetWatch`, firewall rule names, event-log source) are unchanged, so upgrades from NetWatch-branded versions keep working. |
+| What you see | Every page; Start menu; Apps & features. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | — |
+| Permissions | — |
+| Status | ✅ Available |
+
 ## 2. Security
 
 #### SEC-01 · Local user sign-in
 
 | Field | Content |
 |---|---|
-| What it does | Users sign in with a NetWatch user name and password. |
+| What it does | Users sign in with a HIT SIEM user name and password. |
 | How it works | POST `/api/auth/login`; password hashes PBKDF2-HMAC-SHA512, 210,000 iterations (ASP.NET Identity v3 format); constant-time check for unknown users. |
 | What you see | Login page; Settings → Users. |
 | Alerts | — |
@@ -227,7 +256,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | On first start NetWatch creates user `admin` with a random one-time password that must be changed at first sign-in. |
+| What it does | On first start HIT SIEM creates user `admin` with a random one-time password that must be changed at first sign-in. |
 | How it works | Password written to `C:\ProgramData\NetWatch\initial-admin-password.txt` (Administrators only); until changed, only `/api/auth/*` is allowed. `--reset-admin` creates a new one-time password. |
 | What you see | Login → forced password change. |
 | Alerts | — |
@@ -258,7 +287,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Settings → Directory (AD), with a test button. |
 | Alerts | — |
 | Configuration | Enabled (off), servers (up to 10, tried in order), port 636, security Ldaps, bind Negotiate, validate certificate (on), domain, base DN, timeout 10 s, group DN → role mappings. |
-| Requirements | TCP 636 (or 389) to the DCs; DC certificate trusted by the NetWatch server for LDAPS. |
+| Requirements | TCP 636 (or 389) to the DCs; DC certificate trusted by the HIT SIEM server for LDAPS. |
 | Permissions | Admin |
 | Status | 🧪 Pending pilot — Tested with unit tests only; not yet against a real domain. |
 
@@ -331,7 +360,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | NetWatch makes its own certificate on first start and lets you replace it with one from your internal CA. |
+| What it does | HIT SIEM makes its own certificate on first start and lets you replace it with one from your internal CA. |
 | How it works | Order: (1) `Https:CertificateThumbprint` in LocalMachine\My, (2) `Https:CertificatePath` .pfx with DPAPI-protected password (`--set-certificate`), (3) PFX imported in the console (`certs\console.pfx`), (4) self-signed RSA 3072 / SHA-256, valid 825 days, SAN = host name, FQDN, localhost, local IPv4s, renewed 30 days before expiry. Import checks private key, validity, server-auth EKU, RSA ≥ 2048, host names. |
 | What you see | Settings → System → Certificate (upload / remove). |
 | Alerts | “Web certificate” self-check, 30 days. |
@@ -522,7 +551,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Status badges everywhere; device detail RTT and loss graphs. |
 | Alerts | A-01 Device down (Critical), A-02 latency > 100 ms 5 min, A-03 loss > 20 % 3 min. |
 | Configuration | Ping count 3 (1–10), timeout 1000 ms (100–5000), down after 3 polls (1–20). |
-| Requirements | ICMP echo allowed from the NetWatch server. |
+| Requirements | ICMP echo allowed from the HIT SIEM server. |
 | Permissions | Viewer, Operator, Admin |
 | Status | ✅ Available |
 
@@ -535,7 +564,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Device detail. |
 | Alerts | A-12 SNMP not responding (3 min). |
 | Configuration | SNMP timeout 3000 ms (500–15000), retries 1 (0–5); credential per device. |
-| Requirements | Read-only community; ACL allowing the NetWatch server. |
+| Requirements | Read-only community; ACL allowing the HIT SIEM server. |
 | Permissions | Viewer, Operator, Admin |
 | Status | 🧪 Pending pilot — Community travels in clear text (use v3 where possible). SNMP v1 polling is not supported. |
 
@@ -743,7 +772,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Events → SNMP traps (search by device, severity, text, time). |
 | Alerts | A-21 SNMP authentication failure; custom EventMatch rules on trap OID. |
 | Configuration | Settings → General → Receivers: traps on, port 162, accept unknown sources (on), max 2,000 messages/s. |
-| Requirements | Devices send traps to the NetWatch server; UDP 162 inbound. |
+| Requirements | Devices send traps to the HIT SIEM server; UDP 162 inbound. |
 | Permissions | Viewer, Operator, Admin |
 | Status | ✅ Available — Verified by integration tests with real sockets. Port 162 must be free (no other trap service). |
 
@@ -756,7 +785,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Events → Syslog (search). |
 | Alerts | A-20 severity 0–2, A-22 ≥ 10 login-failure messages in 5 min; custom rules by pattern/source. |
 | Configuration | Syslog UDP on/port 514, TCP on/port 514, accept unknown sources, max 2,000 messages/s (shared with traps). |
-| Requirements | Devices log to the NetWatch server; UDP/TCP 514 inbound. |
+| Requirements | Devices log to the HIT SIEM server; UDP/TCP 514 inbound. |
 | Permissions | Viewer, Operator, Admin |
 | Status | ✅ Available — Verified with simulator messages and real-socket tests. |
 
@@ -863,6 +892,96 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | Requirements | — |
 | Permissions | Viewer, Operator, Admin |
 | Status | ✅ Available |
+
+#### SW-28 · Health – TP-Link
+
+*New since 2.0.0; first released in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Reads CPU and memory of TP-Link switches. |
+| How it works | Detected from sysObjectID (enterprise 11863). TPLINK-SYSMONITOR-MIB: CPU over 1 minute (else 5 seconds) and memory; for a stack, the busiest unit. Subnet discovery suggests type *Switch*. The diagnostic bundle’s SNMP walk includes the sysMonitor tables. |
+| What you see | Device detail → health values and CPU / memory graphs. |
+| Alerts | The standard CPU and memory threshold rules. |
+| Configuration | — |
+| Requirements | SNMP v2c or v3 read access. |
+| Permissions | Viewer, Operator, Admin |
+| Status | 🧪 Pending pilot — `QaMacTableTests` with sample values only. Only CPU and memory are read (no temperature, fans or power supplies). |
+
+#### SW-29 · MAC address table per port
+
+*New since 2.0.0; first released in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Lists the MAC addresses on every switch port, with VLAN, type (static or dynamic) and IP address where known. |
+| How it works | Every 15 minutes per switch and router: Q-BRIDGE-MIB learned table (VLAN from `dot1qVlanFdbId`, else the FDB id), falling back to BRIDGE-MIB; bridge port → ifIndex → interface. TP-Link Omada port positions (1…28 instead of bridge ports 49153…) are resolved. Static entries come from the learned table’s status and from `dot1qStaticUnicastTable` / `dot1dStaticTable`; rules to more than 4 ports and the switch’s own MACs are skipped. IP addresses come from the ARP tables (`ipNetToMedia`) of routed switches (kept 4 h). Held in memory, so after a restart the table is complete again within 15 minutes. Standard MIBs only. |
+| What you see | Device detail → *MAC addresses* tab: filter, All / Static / Dynamic, hide uplinks and trunks (shown automatically when a switch has MACs on uplinks only). |
+| Alerts | — |
+| Configuration | — |
+| Requirements | SNMP read access to BRIDGE-MIB and Q-BRIDGE-MIB (and `ipNetToMedia` for IP addresses). |
+| Permissions | Viewer, Operator, Admin |
+| Status | 🧪 Pending pilot — `QaMacTableTests` (8). The TP-Link Omada fix came from a real switch whose MAC tab was empty; its regression test uses that switch’s SNMP walk. The fixed build has not been recorded on the real switch, and Juniper is untested. No history is kept. |
+
+#### SW-30 · MAC and IP address search
+
+*New since 2.0.0; first released in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Finds the switch port a MAC or IP address is connected to. |
+| How it works | `GET /api/mac-search?q=` over the MAC tables of all switches; any MAC notation (`3c10…`, `3C-10-…`, `3c10.000a…`) or an IP address. The access port with the fewest MACs is listed first and marked *connected here*; each result links to its port details. |
+| What you see | Switches → *Find a MAC or IP address*. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | MAC tables (SW-29). |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `QaMacTableTests`; on the simulator (2026-11-29) a search by MAC in two notations and by IP each found the port. Results depend on the MAC tables of real switches (SW-29). |
+
+#### SW-31 · Port details
+
+*New since 2.0.0; first released in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | One view of a single switch port: status, speed against the expected speed, duplex, traffic, utilization, errors, flaps, last change, the port’s own MAC and the MAC addresses on the port, above the port’s graphs. |
+| How it works | Opened by clicking a port tile or an uplink row on the Switches page, or a result of the MAC search. |
+| What you see | Device detail → port details. |
+| Alerts | The port rules of SW-20 to SW-22. |
+| Configuration | — |
+| Requirements | — |
+| Permissions | Viewer, Operator, Admin (changing static MACs: Admin, SW-32) |
+| Status | ✅ Available — checked through its code and the APIs behind it (interfaces and MAC table answered on the simulator); the screen was not opened in a browser. |
+
+#### SW-32 · Static MAC addresses (changed over SSH)
+
+*New in 2.0.2.* One of two features that change something on a monitored system (the other is EP-12).
+
+| Field | Content |
+|---|---|
+| What it does | Admins add or remove a static MAC address on a port of a TP-Link or Juniper switch from the port details. |
+| How it works | HIT SIEM signs in over SSH with the switch’s *SSH credential (CLI)*, pins the host key on first use, types the same commands an engineer would in PuTTY and saves the configuration (`copy running-config startup-config` on TP-Link, `commit` on Junos; the Junos VLAN name is looked up from the VLAN id). One change at a time per switch; the MAC must be unicast and not zero; port names that do not look like the vendor’s are refused. SSH port and time-out come from the server settings (22, at least 15 s). Passwords never appear in transcripts or logs. Switches and routers with an SSH credential are not polled as Linux servers. |
+| What you see | Port details → add / remove static MAC; the new entry shows in the MAC table at once. |
+| Alerts | — |
+| Configuration | Device form → *SSH credential (CLI)* for switches and routers. |
+| Requirements | SSH enabled on the switch; an account allowed to change the configuration (TP-Link: with the enable password). |
+| Permissions | Admin. Every attempt, successful or not, is written to the audit trail. |
+| Status | 🧪 Pending pilot — `QaSwitchCliTests` (18) against simulated TP-Link and Junos CLIs; never run against a real switch. |
+
+#### SW-33 · Device name per MAC
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Shows the connected device’s name next to its IP address in the MAC tables, port details and MAC search. |
+| How it works | The HIT SIEM device with that IP address, else the LLDP neighbour name, else reverse DNS (cached 6 h; failures retried after 1 h). |
+| What you see | *Connected device* in port details; a name column in MAC tables and search results. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | Reverse DNS zones for names of devices HIT SIEM does not monitor. |
+| Permissions | Viewer, Operator, Admin |
+| Status | 🧪 Pending pilot — `QaSwitchCliTests` covers the order device → LLDP → DNS and the cache. On the simulator no names appeared (the simulated PCs are not monitored devices and DNS has no answers), so it can only be shown on the real network. |
 
 ## 5. Server monitoring
 
@@ -1044,7 +1163,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | Device detail → Hardware panel; power graph. |
 | Alerts | A-59 component not OK, A-60 controller unreachable (15 min). |
 | Configuration | Per server: BMC address + Redfish credential. Fixed defaults (no UI/API to change them): poll every 5 min, timeout 30 s, trust on first use on. |
-| Requirements | Read-only BMC account (iLO Login privilege / iDRAC Read Only), Redfish enabled, TCP 443 from NetWatch. |
+| Requirements | Read-only BMC account (iLO Login privilege / iDRAC Read Only), Redfish enabled, TCP 443 from HIT SIEM. |
 | Permissions | Viewer, Operator, Admin |
 | Status | 🧪 Pending pilot — Tested with HPE iLO 5/6 and Dell iDRAC 9 sample documents only. Interval/timeout/TOFU cannot be changed in the console. |
 
@@ -1171,7 +1290,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | Imports triggered vCenter alarms as NetWatch alerts and clears them when vCenter does. |
+| What it does | Imports triggered vCenter alarms as HIT SIEM alerts and clears them when vCenter does. |
 | How it works | triggeredAlarmState of the root folder plus Alarm info.name; acknowledged alarms clear the alert. |
 | What you see | VMware → vCenter alarms; Alerts. |
 | Alerts | A-35 red (Major), A-36 yellow (Warning). |
@@ -1225,12 +1344,12 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | Takes DC Security events from the NetWatch server’s ForwardedEvents log instead of reading each DC. |
+| What it does | Takes DC Security events from the HIT SIEM server’s ForwardedEvents log instead of reading each DC. |
 | How it works | Background reader every 30 s; on start re-reads the last hour (duplicates skipped); events matched to the DC device by computer name (FQDN or short). |
 | What you see | DC page shows WEF status and last read. |
 | Alerts | “Event forwarding” self-check; rules A-38…A-48. |
 | Configuration | Use forwarded events for all DCs (off) or list of DCs that forward. |
-| Requirements | WEF subscription to the NetWatch server (Windows Event Collector), NETWORK SERVICE in Event Log Readers on the DCs. |
+| Requirements | WEF subscription to the HIT SIEM server (Windows Event Collector), NETWORK SERVICE in Event Log Readers on the DCs. |
 | Permissions | View: Viewer, Operator, Admin · Change: Admin |
 | Status | 🧪 Pending pilot — Not yet tested with a real subscription. |
 
@@ -1334,7 +1453,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 | What you see | DC page → Overview (ports). |
 | Alerts | A-51 DC service port unreachable (Major, 2 min). |
 | Configuration | Check service ports (on). |
-| Requirements | TCP 389/88/53 from NetWatch. |
+| Requirements | TCP 389/88/53 from HIT SIEM. |
 | Permissions | Viewer, Operator, Admin |
 | Status | 🧪 Pending pilot — TCP only (no LDAP bind, no DNS query). |
 
@@ -1433,7 +1552,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 | Field | Content |
 |---|---|
-| What it does | Shows the advanced audit policy NetWatch needs on DCs. |
+| What it does | Shows the advanced audit policy HIT SIEM needs on DCs. |
 | How it works | Static table (same as table C). |
 | What you see | DC page → Recommended audit policy. |
 | Alerts | — |
@@ -1444,7 +1563,7 @@ because the browser on the build PC does not trust NetWatch’s self-signed cert
 
 ### 7.1 Every Security-log event ID handled
 
-NetWatch reads exactly these 26 Security-log event IDs (`DcEventCatalog`). Default stored severity: 1102 and 4719 Critical; 4740 Major; additions to a privileged group Critical; 4720, 4726, 4741, 4743, 4728, 4732, 4756, 4724 Warning; any failure Warning; everything else Info. Fields common to all events: subject user/domain, target user/domain, source IP, workstation, logon type, Status and SubStatus where present. Every event also gets a one-line readable message.
+HIT SIEM reads exactly these 26 Security-log event IDs (`DcEventCatalog`). Default stored severity: 1102 and 4719 Critical; 4740 Major; additions to a privileged group Critical; 4720, 4726, 4741, 4743, 4728, 4732, 4756, 4724 Warning; any failure Warning; everything else Info. Fields common to all events: subject user/domain, target user/domain, source IP, workstation, logon type, Status and SubStatus where present. Every event also gets a one-line readable message.
 
 | Event ID | Name | What it means | Fields extracted (besides time, DC, record ID) | Alerts by default |
 |---|---|---|---|---|
@@ -1475,7 +1594,7 @@ NetWatch reads exactly these 26 Security-log event IDs (`DcEventCatalog`). Defau
 | 1102 | Security log cleared | Someone cleared the Security log. | Who (from UserData) | Yes: A-42 (Critical) |
 | 5136 | Directory object modified | An AD object attribute changed (needs a SACL on the object, e.g. GPOs). | Object DN, attribute, set/removed, value (200 chars), who | No |
 
-In addition, from the **Directory Service** and **DFS Replication** logs NetWatch stores errors and warnings and alerts (A-52) on event IDs **1311, 1864, 2042, 2087, 2088, 2213, 4012** (replication problems).
+In addition, from the **Directory Service** and **DFS Replication** logs HIT SIEM stores errors and warnings and alerts (A-52) on event IDs **1311, 1864, 2042, 2087, 2088, 2213, 4012** (replication problems).
 
 ## 8. Alerting
 
@@ -1652,7 +1771,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 | Field | Content |
 |---|---|
-| What it does | 61 rules are created on first start and added on upgrade if missing; they can be edited and disabled but not deleted. |
+| What it does | 79 rules (61 in 2.0.0, 18 endpoint rules since 2.0.2) are created on first start and added on upgrade if missing; they can be edited and disabled but not deleted. |
 | How it works | Table A. |
 | What you see | Settings → Alert rules. |
 | Alerts | Table A. |
@@ -1704,7 +1823,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 | Field | Content |
 |---|---|
-| What it does | Writes alerts to the Application log of the NetWatch server. |
+| What it does | Writes alerts to the Application log of the HIT SIEM server. |
 | How it works | Source “NetWatch”; event IDs 1000+severity (raised), 2000 (resolved), 3000+severity (escalated). |
 | What you see | Notifications; Event Viewer. |
 | Alerts | — |
@@ -2133,7 +2252,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 | Configuration | Enabled (on), time 02:00, include metrics (on), keep 14 (1–365), folder (default `backups\`, or absolute local path / UNC share). |
 | Requirements | Write access to the target folder for LocalSystem (UNC: computer account). |
 | Permissions | Admin |
-| Status | ✅ Available |
+| Status | 🟡 Limited — BUG-011 (High): the published 2.0.2–2.0.4 installers leave `endpoints.db` out of backups, so a restore loses all PC data and every PC must be re-enrolled by hand. Fixed in the source on 2026-11-29 (backup and restore include it; regression tests in `Wp8BackupTests`); becomes ✅ with the next installer build. |
 
 #### BAK-02 · Manual backup and download
 
@@ -2146,7 +2265,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 | Configuration | — |
 | Requirements | — |
 | Permissions | Admin |
-| Status | ✅ Available |
+| Status | 🟡 Limited — BUG-011 (High): the published 2.0.2–2.0.4 installers leave `endpoints.db` out of backups, so a restore loses all PC data and every PC must be re-enrolled by hand. Fixed in the source on 2026-11-29 (backup and restore include it; regression tests in `Wp8BackupTests`); becomes ✅ with the next installer build. |
 
 #### BAK-03 · Portable backup (credentials)
 
@@ -2204,12 +2323,12 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 | Field | Content |
 |---|---|
-| What it does | Install NetWatch on the new server and restore a portable backup there. |
-| How it works | BAK-03 + BAK-05/06; DPAPI secrets re-protected for the new machine. |
+| What it does | Install HIT SIEM on the new server and restore a portable backup there. |
+| How it works | BAK-03 + BAK-05/06; DPAPI secrets re-protected for the new machine. PCs keep their tokens (restored with `endpoints.db`); the enrollment key, encrypted for the old server, is replaced automatically; if the certificate or server address changed, the PCs need the new deployment kit’s `hitsiem-endpoint.json`. |
 | What you see | — |
 | Alerts | — |
 | Configuration | — |
-| Requirements | Same or newer NetWatch version. |
+| Requirements | Same or newer HIT SIEM version. |
 | Permissions | Admin |
 | Status | 🧪 Pending pilot — Restore into a new folder tested; restore on a second machine not yet run. |
 
@@ -2245,7 +2364,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 | Field | Content |
 |---|---|
-| What it does | Runs NetWatch with simulated devices so every screen and alert can be tried without hardware. |
+| What it does | Runs HIT SIEM with simulated devices so every screen and alert can be tried without hardware. |
 | How it works | `--simulate` or `Simulator:Enabled`: 120 switches (2 core, 8 distribution, 110 access), 20 servers (15 Windows, 5 Linux), 40 VMs, a vCenter with 4 ESXi hosts, 2 DCs (PDC + 1), with traffic, faults, reboots, filling disks, stopped services, event-log errors, syslog, traps, DC security events, hardware faults. All tagged `simulated`. Rate of incidents via `NETWATCH_SIM_INCIDENT_RATE`. |
 | What you see | All pages. |
 | Alerts | All rule types fire. |
@@ -2299,7 +2418,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 | Field | Content |
 |---|---|
-| What it does | Opens the inbound ports, bound to the NetWatch executable only. |
+| What it does | Opens the inbound ports, bound to the HIT SIEM executable only. |
 | How it works | “NetWatch HTTPS” TCP 8443, “NetWatch SNMP traps” UDP 162, “NetWatch syslog UDP” UDP 514, “NetWatch syslog TCP” TCP 514. |
 | What you see | Windows Defender Firewall. |
 | Alerts | — |
@@ -2386,6 +2505,193 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 | Permissions | — |
 | Status | 🟡 Limited — Delivered builds are unsigned; allow by hash/path in AppLocker/WDAC. |
 
+## 14. Endpoints (Windows PCs)
+
+New in 2.0.2–2.0.4. Agentless: nothing is installed on the PCs. A Group Policy scheduled task runs
+`HitSiemInventory.ps1` from NETLOGON as SYSTEM and sends the machine’s inventory to HIT SIEM over HTTPS. Optionally,
+Windows Event Forwarding sends selected PC events to the HIT SIEM server. Endpoint data is kept in its own database,
+`endpoints.db`, which is upgraded automatically on start.
+
+#### EP-01 · Endpoint inventory
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Collects each Windows PC’s hardware, operating system, processes, services, installed software, installed updates and missing security patches, firewall and antivirus state, users and local administrators, listening ports and connections, USB devices, startup programs and shares. |
+| How it works | The script (version 1.2) runs every 30 minutes (5–1440) as SYSTEM and posts to `/api/endpoints/report` over HTTPS with HIT SIEM’s certificate pinned. Endpoint settings are returned with each answer, so most changes reach the PCs without a new kit. A section that fails on the PC is reported as failed, not as “everything removed”. Oversized reports are capped. |
+| What you see | Endpoints → Computers; machine page with tabs Overview, Processes, Services, Software, Updates, Network, Users, USB, Startup, Files, Changes, Events. |
+| Alerts | Endpoint rules A-62 to A-79 (EP-06). |
+| Configuration | Endpoints → Deployment: inventory on/off, interval, collect process command lines, collect connections, stale after 48 h, antivirus signatures older than 7 days count as not protecting. |
+| Requirements | Domain PCs with Windows PowerShell 5.1; GPO scheduled task; HTTPS (TCP 8443) from the PCs to HIT SIEM. |
+| Permissions | View: Viewer, Operator, Admin. Deployment settings: Admin. |
+| Status | 🧪 Pending pilot — `EndpointInventoryTests` (28) with simulated machines; the script is checked to parse in Windows PowerShell. Running it on real PCs through the GPO is not recorded. |
+
+#### EP-02 · Enrollment and machine tokens
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Only PCs that know the enrollment key can register; after that each PC uses its own token. |
+| How it works | The first report carries the enrollment key from the kit; HIT SIEM answers with a per-machine token; only its SHA-256 hash is stored, and it is compared in constant time. The enrollment key is kept DPAPI-protected in `endpoints.db`. Rotating the key keeps enrolled machines working. A second machine claiming the name of an active one is refused; a silent one is replaced. The report route accepts 6 requests per minute per source IP. |
+| What you see | Endpoints → Deployment: rotate key; machine page: reset, delete. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | — |
+| Permissions | Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-03 · Workstation devices
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | A reporting PC that is not in the inventory yet becomes a device of the new type *Workstation*. |
+| How it works | Existing servers are matched by name or fixed IP address and never renumbered; when a DHCP address moves to another PC, the old holder is moved to a placeholder. Workstations are not pinged; a PC that stops reporting turns *Unknown*. |
+| What you see | Devices list (type Workstation); device page links to the endpoint page. |
+| Alerts | A-62 *Endpoint stopped reporting*. |
+| Configuration | Endpoints → Deployment: create devices for new machines (on). |
+| Requirements | — |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-04 · Endpoint change history
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Records what changed between two inventories of a PC: software installed or removed, local administrators added, USB storage connected, and so on. |
+| How it works | Each new inventory is compared with the previous one; changes are stored and raise signals for the alert rules. Kept 180 days (7–3650). |
+| What you see | Machine page → Changes; Endpoints → Changes (all machines). |
+| Alerts | A-67 to A-70. |
+| Configuration | Endpoints → Deployment: change retention. |
+| Requirements | — |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-05 · Software and process search
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Finds a program or a running process across every reporting PC. |
+| How it works | `/api/endpoints/software`, `/api/endpoints/software/machines` and `/api/endpoints/processes` over the latest inventories. A process search needs at least 2 characters. |
+| What you see | Endpoints → Software, Processes. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | — |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-06 · Endpoint alert rules
+
+*New in 2.0.2; two file rules added in 2.0.3.*
+
+| Field | Content |
+|---|---|
+| What it does | 18 built-in rules for PCs: stopped reporting, firewall off, antivirus not protecting, missing security updates, not patched for 45 days, new software, new local administrator, USB storage, program or script files in user folders, hosts file changed, malware, suspicious command lines, new services, event log cleared, Defender turned off, repeated failed logons. |
+| How it works | Ordinary alert rules (state, threshold, event and count types) on the endpoint signals; listed in table A as A-62 to A-79. |
+| What you see | Alerts; Settings → Alert rules. |
+| Alerts | A-62 to A-79. |
+| Configuration | Like every rule: enable, scope, severity. |
+| Requirements | Events-based rules need EP-07. |
+| Permissions | View: all roles. Change: Admin. |
+| Status | ✅ Available — `EndpointInventoryTests.Default_rules_cover_the_endpoint_signals`. |
+
+#### EP-07 · Endpoint events (Windows Event Forwarding)
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | Receives selected events from PCs as they happen: process starts with suspicious command lines (4688), local administrator added (4732), USB storage (6416), Defender malware and protection changes (1116, 1117, 5001, 5010, 5012), new services (7045, 4697), log cleared (1102, 104) and failed logons (4625). |
+| How it works | A source-initiated WEF subscription for all domain computers (in the deployment kit) sends the events to the HIT SIEM server’s ForwardedEvents log; HIT SIEM reads up to 5,000 per 30-second cycle, stores each once and flags attack-like command lines (encoded PowerShell, credential dumping, shadow-copy deletion, log clearing, LOLBin downloads). Every process start can be stored (about 1,000–3,000 per PC per day). |
+| What you see | Machine page → Events. |
+| Alerts | A-69, A-71, A-74 to A-79. |
+| Configuration | Endpoints → Deployment: read forwarded events (on), store every process start (on), events per cycle. |
+| Requirements | Windows Event Collector service on the HIT SIEM server (`wecutil`); GPO for the WEF subscription and the audit policy on the PCs. |
+| Permissions | Viewer, Operator, Admin |
+| Status | 🧪 Pending pilot — parsing and rules verified with sample events; no real subscription recorded. |
+
+#### EP-08 · Deployment kit
+
+*New in 2.0.2.*
+
+| Field | Content |
+|---|---|
+| What it does | One download with everything needed to roll out the inventory: the script, its configuration (server address, pinned certificate, enrollment key), the WEF subscription, the event query and GPO instructions. |
+| How it works | `/api/endpoints/kit` builds a zip. |
+| What you see | Endpoints → Deployment. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | Copy the new `HitSiemInventory.ps1` to NETLOGON after every script update (2.0.3 and 2.0.4 changed it). |
+| Permissions | Admin |
+| Status | ✅ Available — `EndpointInventoryTests.Deployment_kit_contains_script_config_subscription_and_instructions`. On the simulator the kit downloaded as a 17 KB zip. |
+
+#### EP-09 · Endpoint file list
+
+*New in 2.0.3.*
+
+| Field | Content |
+|---|---|
+| What it does | Lists every file in each user’s Desktop, Downloads and Documents (also under OneDrive), the Startup folders and the hosts file, with path, size, dates and SHA-256. File contents are never read by HIT SIEM or sent. |
+| How it works | The script hashes each file once and again only when it changes (hash cache on the PC). At most 20,000 files per machine (1,000–200,000; the list is then marked incomplete); files up to 100 MB are hashed (0–4096). |
+| What you see | Machine page → Files. |
+| Alerts | EP-10. |
+| Configuration | Endpoints → Deployment: list files (on), maximum files, hash size limit. |
+| Requirements | Script 1.1 or later in NETLOGON. |
+| Permissions | Viewer, Operator, Admin |
+| Status | 🧪 Pending pilot — storage, comparison and search verified with simulated machines; the script on real PCs is not recorded. |
+
+#### EP-10 · File change history and alerts
+
+*New in 2.0.3.*
+
+| Field | Content |
+|---|---|
+| What it does | Records new, modified and deleted files after the first list, and alerts on new programs or scripts in user folders and on a changed hosts file. |
+| How it works | Lists are compared between reports; the number of changes stored per report is capped, with a summary row for the rest. |
+| What you see | Machine page → Files and Changes. |
+| Alerts | A-72 *Program or script file in user folders*, A-73 *Hosts file changed*. |
+| Configuration | — |
+| Requirements | EP-09. |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-11 · File search across machines
+
+*New in 2.0.3.*
+
+| Field | Content |
+|---|---|
+| What it does | Finds files on all PCs by name, extension, size or SHA-256 hash. |
+| How it works | `/api/endpoints/files` over the latest lists. |
+| What you see | Endpoints → Files. |
+| Alerts | — |
+| Configuration | — |
+| Requirements | EP-09. |
+| Permissions | Viewer, Operator, Admin |
+| Status | ✅ Available — `EndpointInventoryTests`. |
+
+#### EP-12 · File quarantine (opt-in)
+
+*New in 2.0.4.* One of two features that change something on a monitored system (the other is SW-32).
+
+| Field | Content |
+|---|---|
+| What it does | An admin moves a listed file on a PC into a protected, restorable quarantine folder on that PC. |
+| How it works | The action is confirmed, audited and queued; it is handed to the PC with its next report answer, carried out by the script (1.2) as SYSTEM, and the result reported back (pending → sent → done or failed). Only files HIT SIEM listed can be chosen. The script itself refuses any path outside the user folders, reparse points and the quarantine folder, whatever the server asks. Pending actions can be cancelled; sent ones cannot. |
+| What you see | Machine page → Files: *Quarantine* button and the remediation actions panel. |
+| Alerts | — |
+| Configuration | Endpoints → Deployment: *Allow file quarantine actions* — **off by default**. |
+| Requirements | Script 1.2 in NETLOGON. |
+| Permissions | Admin |
+| Status | 🧪 Pending pilot — the server side (handed out only when enabled, confirmation on the next report, cancel) is verified by `EndpointInventoryTests`; on the simulator a request while the setting was off was refused (HTTP 403); the move on a real PC is not recorded. |
+
 
 ---
 
@@ -2393,7 +2699,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs NetWatc
 
 ## A. Default alert rules
 
-61 built-in rules, all enabled on a new installation. Durations are how long the condition must hold before
+79 built-in rules (61 in 2.0.0, plus 18 endpoint rules A-62 to A-79 since 2.0.2), all enabled on a new installation. Durations are how long the condition must hold before
 the alert is raised; “clears at” is the hysteresis level. “Important ports” = interfaces flagged important.
 
 | # | Name | Type | Condition | Duration | Severity | Scope | Enabled |
@@ -2458,7 +2764,25 @@ the alert is raised; “clears at” is the hysteresis level. “Important ports
 | A-58 | GPU missing or driver error | StateChange | state `gpu.problem` | immediate | Major | all devices | Yes |
 | A-59 | Server hardware component not OK | StateChange | state `hw.component` | immediate | Major | all devices | Yes |
 | A-60 | Management controller unreachable | StateChange | state `hw.unreachable` | 15 min | Warning | all devices | Yes |
-| A-61 | NetWatch self-check failing | StateChange | state `netwatch.selfcheck` | 2 min | Major | all devices | Yes |
+| A-61 | HIT SIEM self-check failing | StateChange | state `netwatch.selfcheck` | 2 min | Major | all devices | Yes |
+| A-62 | Endpoint stopped reporting | StateChange | state `endpoint.stale` (no report for 48 h by default) | immediate | Warning | all devices | Yes |
+| A-63 | Endpoint firewall off | StateChange | state `endpoint.firewall` | immediate | Major | all devices | Yes |
+| A-64 | Endpoint antivirus not protecting | StateChange | state `endpoint.antivirus` | immediate | Major | all devices | Yes |
+| A-65 | Endpoint security updates missing | Threshold | `endpoint.updates.missing` > 0 | 7 days | Warning | all devices | Yes |
+| A-66 | Endpoint not patched for 45 days | Threshold | `endpoint.patch.age.days` > 45 | immediate | Warning | all devices | Yes |
+| A-67 | New software installed | EventMatch | event `endpoint.change` where change=softwareInstalled | each event | Warning | all devices | Yes |
+| A-68 | New local administrator | EventMatch | event `endpoint.change` where change=localAdminAdded | each event | Major | all devices | Yes |
+| A-69 | Local administrator added (event) | EventMatch | event `endpoint.event` where eventId=4732, privileged=true | each event | Major | all devices | Yes |
+| A-70 | USB storage connected | EventMatch | event `endpoint.change` where change=usbStorage | each event | Warning | all devices | Yes |
+| A-71 | USB storage connected (event) | EventMatch | event `endpoint.event` where eventId=6416, usbStorage=true | each event | Warning | all devices | Yes |
+| A-72 | Program or script file in user folders | EventMatch | event `endpoint.change` where change=executableAdded | each event | Warning | all devices | Yes |
+| A-73 | Hosts file changed | EventMatch | event `endpoint.change` where change=hostsModified | each event | Major | all devices | Yes |
+| A-74 | Malware detected | EventMatch | event `endpoint.event` where eventId=1116, 1117 | each event | Critical | all devices | Yes |
+| A-75 | Suspicious command line | EventMatch | event `endpoint.event` where suspicious=true (4688) | each event | Major | all devices | Yes |
+| A-76 | New service installed on endpoint | EventMatch | event `endpoint.event` where eventId=7045, 4697 | each event | Warning | all devices | Yes |
+| A-77 | Endpoint event log cleared | EventMatch | event `endpoint.event` where eventId=1102, 104 | each event | Critical | all devices | Yes |
+| A-78 | Defender protection turned off | EventMatch | event `endpoint.event` where eventId=5001, 5010, 5012 | each event | Major | all devices | Yes |
+| A-79 | Repeated failed logons on an endpoint | CountInWindow | ≥ 10 × `endpoint.event` where eventId=4625, per machine | 5 min window | Warning | all devices | Yes |
 
 Escalation for all of them: unacknowledged **Critical** alerts escalate after **15 min**; Major never (default).
 
@@ -2466,37 +2790,40 @@ Escalation for all of them: unacknowledged **Critical** alerts escalate after **
 
 | Port | Protocol | Direction | Between | Purpose | Configurable |
 |---|---|---|---|---|---|
-| 8443 | TCP (HTTPS) | Inbound (listens) | Operator browsers → NetWatch | Web console, REST API, SignalR | `Https:Port` |
-| 162 | UDP | Inbound (listens) | Devices → NetWatch | SNMP traps and informs (inform responses go back to the sender) | Settings → Receivers |
-| 514 | UDP | Inbound (listens) | Devices → NetWatch | Syslog | Settings → Receivers |
-| 514 | TCP | Inbound (listens) | Devices → NetWatch | Syslog over TCP | Settings → Receivers |
-| — | ICMP echo | Outbound | NetWatch → all devices | Availability, latency, loss; discovery | — |
-| 161 | UDP | Outbound | NetWatch → switches, routers, firewalls, servers, iLO/iDRAC (fallback) | SNMP v2c/v3 polling, discovery, hardware fallback | — |
-| 5985 / 5986 | TCP | Outbound | NetWatch → Windows servers and DCs | WinRM (WMI over WS-Management), nvidia-smi | Settings → Servers |
-| 135 + dynamic RPC | TCP | Outbound | NetWatch → Windows servers and DCs | Remote event logs (System, Application, Security, Directory Service, DFS Replication); WMI over DCOM fallback | — |
-| 22 | TCP | Outbound | NetWatch → Linux servers | SSH collection | Settings → Servers |
-| 443 | TCP (HTTPS) | Outbound | NetWatch → vCenter / ESXi | vSphere API (`/sdk`) | — |
-| 443 | TCP (HTTPS) | Outbound | NetWatch → iLO / iDRAC | Redfish hardware health | — |
-| 389 | TCP | Outbound | NetWatch → domain controllers | Replication status, FSMO/site (signed + sealed LDAP); port check | — |
-| 88 | TCP | Outbound | NetWatch → domain controllers | Kerberos port reachability check | — |
-| 53 | TCP | Outbound | NetWatch → domain controllers | DNS port reachability check | — |
-| 636 (or 389) | TCP | Outbound | NetWatch → domain controllers | Optional: AD sign-in (LDAPS / StartTLS / Negotiate) | Settings → Directory |
-| 25 (587/465) | TCP | Outbound | NetWatch → SMTP relay | Optional: alert and report e-mail | Settings → Notifications |
-| 514 | UDP or TCP | Outbound | NetWatch → SIEM | Optional: syslog forwarding of alerts | Settings → Notifications |
-| 5985 | TCP | Inbound to the *Windows Event Collector* service (not NetWatch) | DCs → NetWatch server | Optional: Windows Event Forwarding subscription | WEF configuration |
+| 8443 | TCP (HTTPS) | Inbound (listens) | Operator browsers → HIT SIEM | Web console, REST API, SignalR | `Https:Port` |
+| 8443 | TCP (HTTPS) | Inbound (listens) | Windows PCs → HIT SIEM | Endpoint inventory reports (EP-01) | `Https:Port` |
+| 162 | UDP | Inbound (listens) | Devices → HIT SIEM | SNMP traps and informs (inform responses go back to the sender) | Settings → Receivers |
+| 514 | UDP | Inbound (listens) | Devices → HIT SIEM | Syslog | Settings → Receivers |
+| 514 | TCP | Inbound (listens) | Devices → HIT SIEM | Syslog over TCP | Settings → Receivers |
+| — | ICMP echo | Outbound | HIT SIEM → all devices | Availability, latency, loss; discovery | — |
+| 161 | UDP | Outbound | HIT SIEM → switches, routers, firewalls, servers, iLO/iDRAC (fallback) | SNMP v2c/v3 polling, discovery, hardware fallback | — |
+| 5985 / 5986 | TCP | Outbound | HIT SIEM → Windows servers and DCs | WinRM (WMI over WS-Management), nvidia-smi | Settings → Servers |
+| 135 + dynamic RPC | TCP | Outbound | HIT SIEM → Windows servers and DCs | Remote event logs (System, Application, Security, Directory Service, DFS Replication); WMI over DCOM fallback | — |
+| 22 | TCP | Outbound | HIT SIEM → Linux servers | SSH collection | Settings → Servers |
+| 22 | TCP | Outbound | HIT SIEM → TP-Link and Juniper switches | Optional: static MAC changes over SSH (SW-32) | Settings → Servers |
+| 443 | TCP (HTTPS) | Outbound | HIT SIEM → vCenter / ESXi | vSphere API (`/sdk`) | — |
+| 443 | TCP (HTTPS) | Outbound | HIT SIEM → iLO / iDRAC | Redfish hardware health | — |
+| 389 | TCP | Outbound | HIT SIEM → domain controllers | Replication status, FSMO/site (signed + sealed LDAP); port check | — |
+| 88 | TCP | Outbound | HIT SIEM → domain controllers | Kerberos port reachability check | — |
+| 53 | TCP | Outbound | HIT SIEM → domain controllers | DNS port reachability check | — |
+| 636 (or 389) | TCP | Outbound | HIT SIEM → domain controllers | Optional: AD sign-in (LDAPS / StartTLS / Negotiate) | Settings → Directory |
+| 25 (587/465) | TCP | Outbound | HIT SIEM → SMTP relay | Optional: alert and report e-mail | Settings → Notifications |
+| 514 | UDP or TCP | Outbound | HIT SIEM → SIEM | Optional: syslog forwarding of alerts | Settings → Notifications |
+| 5985 | TCP | Inbound to the *Windows Event Collector* service (not HIT SIEM) | DCs and PCs → HIT SIEM server | Optional: Windows Event Forwarding subscriptions (DC-02, EP-07) | WEF configuration |
 
 ## C. Device-side requirements
 
 | Device type | Enable on the device | Account and rights |
 |---|---|---|
-| Switches, routers, firewalls | SNMP agent (v3 authPriv recommended, SHA-256+ / AES); ACL allowing only the NetWatch server; for topology LLDP or CDP; optionally send traps (UDP 162) and syslog (UDP/TCP 514) to NetWatch | Read-only community or SNMPv3 user with a read view. NetWatch never writes |
+| Switches, routers, firewalls | SNMP agent (v3 authPriv recommended, SHA-256+ / AES); ACL allowing only the HIT SIEM server; for topology LLDP or CDP; optionally send traps (UDP 162) and syslog (UDP/TCP 514) to HIT SIEM | Read-only community or SNMPv3 user with a read view. HIT SIEM never writes over SNMP. Only for the optional static MAC changes (SW-32, TP-Link and Juniper): SSH enabled and a CLI account allowed to change the configuration |
 | Windows servers | WinRM (`winrm quickconfig`; HTTP 5985 or HTTPS 5986); firewall rules *Windows Remote Management* and *Remote Event Log Management*; for DCOM fallback RPC 135 + dynamic | Domain or local account in **Remote Management Users** (or **Distributed COM Users**), **Event Log Readers**; WMI *Remote Enable* on `root\cimv2` and `root\default` (pending reboot); remote shell rights for nvidia-smi |
 | Linux servers | SSH server; `nvidia-smi` for NVIDIA values; `lspci` for GPU list | Normal user (reads /proc, df, systemctl show; no root). Host key is pinned on first connection |
 | Servers via SNMP only | SNMP agent with HOST-RESOURCES-MIB | Read-only community / v3 user |
 | HPE iLO / Dell iDRAC | Redfish over HTTPS (443) enabled; optional SNMP for the fallback | Local read-only account (iLO: *Login* privilege only; iDRAC: *Read Only* role) |
 | vCenter / ESXi | HTTPS 443 reachable | Account with the **Read-only** role assigned at the vCenter root, *propagate to children* |
-| Domain controllers | Advanced audit policy (below) via GPO on the Domain Controllers OU, with *Force audit policy subcategory settings*; Security log ≥ 1 GB; WinRM; firewall rules for WinRM and Remote Event Log Management; TCP 389/88/53 reachable | Domain user (not a Domain Admin) in **Event Log Readers** and **Remote Management Users** (or Distributed COM Users); WMI Remote Enable on `root\cimv2`. For WEF: subscription to the NetWatch server, NETWORK SERVICE in Event Log Readers on the DCs, NetWatch service account in local Event Log Readers |
-| SMTP relay (optional) | Accept mail from the NetWatch server | Optional SMTP account |
+| Domain controllers | Advanced audit policy (below) via GPO on the Domain Controllers OU, with *Force audit policy subcategory settings*; Security log ≥ 1 GB; WinRM; firewall rules for WinRM and Remote Event Log Management; TCP 389/88/53 reachable | Domain user (not a Domain Admin) in **Event Log Readers** and **Remote Management Users** (or Distributed COM Users); WMI Remote Enable on `root\cimv2`. For WEF: subscription to the HIT SIEM server, NETWORK SERVICE in Event Log Readers on the DCs, HIT SIEM service account in local Event Log Readers |
+| Windows PCs (endpoints) | GPO: scheduled task running `\\<domain>\NETLOGON\HitSiemInventory.ps1` as SYSTEM every 30 min; HTTPS 8443 to the HIT SIEM server allowed; optionally the WEF subscription from the deployment kit and the audit policy for its events | None: the task runs as SYSTEM and authenticates with the enrollment key, then its machine token. File quarantine (EP-12) is off unless an admin enables it |
+| SMTP relay (optional) | Accept mail from the HIT SIEM server | Optional SMTP account |
 
 Audit policy needed on DCs (*Advanced Audit Policy Configuration → Audit Policies*):
 
@@ -2528,8 +2855,9 @@ Audit policy needed on DCs (*Advanced Audit Policy Configuration → Audit Polic
 | DC security events alone (measured 2026-11-22, 1,000/min arriving) | default 4624 filter: ≈ 763 stored/min, ≈ 305 bytes each incl. indexes, **≈ 0.34 GB/day**; all logon types stored: ≈ 1,011/min, **≈ 0.45 GB/day** |
 | API response | 42 main endpoints: max 41 ms, average 12 ms; 500-row CSV import 122 ms |
 | This run (1× simulator, 188 devices, 6,332 interfaces) | 47 GET endpoints all HTTP 200 in ≤ 0.12 s; 304/304 unit and integration tests passed |
+| 2.0.4 check (2026-11-29, simulator, 205 devices) | New MAC, MAC-search and endpoint endpoints all HTTP 200; xUnit 391/391, vitest 11/11; scale not re-measured for 2.0.4 |
 
-**Recommended NetWatch server**
+**Recommended HIT SIEM server**
 
 | Item | Requirement |
 |---|---|
