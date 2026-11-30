@@ -87,6 +87,35 @@ public sealed partial class EndpointIngestService
         return result;
     }
 
+    /// <summary>
+    /// Checks the request headers alone (same rules as <see cref="IngestAsync"/>), so that the report route can refuse an
+    /// unauthenticated client before it reads, decompresses and parses up to 64 MB of body. Returns null when the
+    /// machine may report, or the refusal to send.
+    /// </summary>
+    public IngestResult? Preflight(string? machineId, string? token, string? enrollmentKey)
+    {
+        if (!_settings.Endpoints.Enabled)
+        {
+            return new IngestResult(IngestStatus.Disabled, "Endpoint inventory is turned off in HIT SIEM (Endpoints → Deployment).");
+        }
+
+        if (machineId is null || !MachineIdPattern().IsMatch(machineId))
+        {
+            return Refused(new IngestResult(IngestStatus.Invalid, "Missing or invalid machine ID."));
+        }
+
+        var allowed = _store.FindByMachine(machineId)?.TokenHash is { } hash
+            ? EndpointStore.TokenMatches(token, hash)
+            : _store.IsEnrollmentKey(enrollmentKey);
+        return allowed ? null : Refused(new IngestResult(IngestStatus.Unauthorized, "Wrong or missing machine token or enrollment key."));
+
+        IngestResult Refused(IngestResult r)
+        {
+            ReportsRefused++;
+            return r;
+        }
+    }
+
     private async Task<IngestResult> IngestCoreAsync(IngestRequest request, CancellationToken ct)
     {
         var settings = _settings.Endpoints;

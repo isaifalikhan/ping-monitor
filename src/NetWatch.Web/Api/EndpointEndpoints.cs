@@ -112,6 +112,18 @@ public static class EndpointEndpoints
             return HttpExtensions.Error("Missing enrollment key or machine token.", StatusCodes.Status401Unauthorized);
         }
 
+        // Refuse unknown clients from the headers alone: the body (up to 8 MB, 64 MB decompressed) is only read for a
+        // machine that presents its token or the enrollment key.
+        if (ingest.Preflight(machine, token, key) is { } refused)
+        {
+            return HttpExtensions.Error(refused.Message, refused.Status switch
+            {
+                IngestStatus.Disabled => StatusCodes.Status403Forbidden,
+                IngestStatus.Invalid => StatusCodes.Status400BadRequest,
+                _ => StatusCodes.Status401Unauthorized,
+            });
+        }
+
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
         {
             limit.MaxRequestBodySize = MaxCompressedBytes;

@@ -50,7 +50,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$ScriptVersion = '1.2.0'
+$ScriptVersion = '1.3.0'
 $started = Get-Date
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'hitsiem-endpoint.json' }
@@ -121,6 +121,19 @@ function Get-HitSiemFileRoots {
     return $roots
 }
 
+# True when the path or any folder above it is a reparse point (junction, symbolic link, mount point, cloud
+# placeholder). A user owns their profile and can replace e.g. Downloads with a junction to C:\Windows without admin
+# rights; following it would list system files as user files and let a quarantine move them as SYSTEM.
+function Test-HitSiemReparseInPath([string]$path) {
+    $p = $path
+    while (-not [string]::IsNullOrEmpty($p)) {
+        $item = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return $true }
+        $p = [IO.Path]::GetDirectoryName($p)
+    }
+    return $false
+}
+
 # Moves one file to the protected quarantine folder, but ONLY a real file inside an allowed root (never a system
 # folder, a junction target or the quarantine folder itself). This is the one action that changes a machine, so the
 # path is validated here on the machine, no matter what the server asked for.
@@ -130,6 +143,7 @@ function Invoke-HitSiemQuarantine([string]$target, [string[]]$allowedDirs) {
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { return @{ ok = $false; message = 'File not found (already gone?).' } }
     $info = Get-Item -LiteralPath $target -Force
     if ($info.Attributes -band [IO.FileAttributes]::ReparsePoint) { return @{ ok = $false; message = 'Refused: the file is a reparse point.' } }
+    if (Test-HitSiemReparseInPath $info.FullName) { return @{ ok = $false; message = 'Refused: a folder in the path is a junction or link.' } }
     $full = [IO.Path]::GetFullPath($info.FullName)
     $inScope = $false
     foreach ($dir in $allowedDirs) {
@@ -592,6 +606,8 @@ if ($collectFiles) {
 
         foreach ($root in $roots) {
             if (-not (Test-Path -LiteralPath $root.Path -PathType Container)) { continue }
+            # A root that is (or lies under) a junction or link is not listed: it may point anywhere, e.g. C:\Windows.
+            if (Test-HitSiemReparseInPath $root.Path) { continue }
             # Own walk: does not follow junctions (old "My Music" links) and survives folders without access.
             $stack = New-Object System.Collections.Generic.Stack[object]
             $stack.Push(@((New-Object IO.DirectoryInfo $root.Path), 0))

@@ -100,6 +100,27 @@ public sealed class EndpointInventoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Preflight_refuses_unknown_clients_from_the_headers_with_the_same_rules_as_ingest()
+    {
+        // Before a body is read: no key, a wrong key, a bad machine ID are refused.
+        Assert.Equal(IngestStatus.Unauthorized, Ingest.Preflight("test-machine-0001", null, null)!.Status);
+        Assert.Equal(IngestStatus.Unauthorized, Ingest.Preflight("test-machine-0001", null, "not-the-key")!.Status);
+        Assert.Equal(IngestStatus.Invalid, Ingest.Preflight("../x", null, Store.EnrollmentKey())!.Status);
+        Assert.Null(Ingest.Preflight("test-machine-0001", null, Store.EnrollmentKey()));
+
+        var enrolled = await Send(Report());
+        Assert.Equal(IngestStatus.Ok, enrolled.Status);
+
+        // Once enrolled, only the machine's token passes; the key alone no longer does.
+        Assert.Null(Ingest.Preflight("test-machine-0001", enrolled.NewToken, null));
+        Assert.Equal(IngestStatus.Unauthorized, Ingest.Preflight("test-machine-0001", "forged-token", null)!.Status);
+        Assert.Equal(IngestStatus.Unauthorized, Ingest.Preflight("test-machine-0001", null, Store.EnrollmentKey())!.Status);
+
+        // A new machine still enrolls with the key.
+        Assert.Null(Ingest.Preflight("test-machine-0002", null, Store.EnrollmentKey()));
+    }
+
+    [Fact]
     public async Task Rotated_key_keeps_enrolled_machines_working_and_reset_requires_the_new_key()
     {
         var enrolled = await Send(Report());
@@ -692,6 +713,95 @@ public sealed class EndpointInventoryTests : IAsyncLifetime
         Assert.DoesNotMatch(@"https?://(?!localhost)[a-z0-9.-]+\.(com|net|org|io)", text);
         Assert.DoesNotContain("Invoke-WebRequest", text, StringComparison.Ordinal);
         Assert.Contains("$searcher.Online = $false", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Quarantine_in_the_script_refuses_files_reached_through_a_junction()
+    {
+        // Real junctions (no admin rights needed): a junction inside Downloads, and a Downloads folder that IS a junction.
+        var root = Path.Combine(_root, "q");
+        var outside = Path.Combine(root, "Windows");               // stands in for C:\Windows
+        var bobDownloads = Path.Combine(root, "Users", "bob", "Downloads");
+        var eveDownloads = Path.Combine(root, "Users", "eve", "Downloads");
+        var quarantine = Path.Combine(root, "Quarantine");
+        Directory.CreateDirectory(outside);
+        Directory.CreateDirectory(bobDownloads);
+        Directory.CreateDirectory(Path.GetDirectoryName(eveDownloads)!);
+        File.WriteAllText(Path.Combine(outside, "system.dll"), "system");
+        File.WriteAllText(Path.Combine(bobDownloads, "tool.exe"), "user file");
+        MakeJunction(Path.Combine(bobDownloads, "link"), outside);
+        MakeJunction(eveDownloads, outside);
+        try
+        {
+            RunQuarantineHarness(root, outside, bobDownloads, eveDownloads, quarantine);
+        }
+        finally
+        {
+            // Remove the links themselves (not their targets) so the folder can be deleted afterwards.
+            RemoveJunction(Path.Combine(bobDownloads, "link"));
+            RemoveJunction(eveDownloads);
+        }
+    }
+
+    private void RunQuarantineHarness(string root, string outside, string bobDownloads, string eveDownloads, string quarantine)
+    {
+
+        var script = Path.Combine(_root, "HitSiemInventory.ps1");
+        File.WriteAllBytes(script, EndpointKit.Script());
+        var harness = Path.Combine(_root, "quarantine-test.ps1");
+        File.WriteAllText(harness, $$"""
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile('{{script}}', [ref]$null, [ref]$null)
+            foreach ($name in 'Test-HitSiemReparseInPath', 'Invoke-HitSiemQuarantine') {
+                $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
+                . ([scriptblock]::Create($f.Extent.Text))
+            }
+            $QuarantineDir = '{{quarantine}}'
+            $allowed = @('{{bobDownloads}}', '{{eveDownloads}}')
+            foreach ($t in '{{Path.Combine(bobDownloads, "link", "system.dll")}}', '{{Path.Combine(eveDownloads, "system.dll")}}', '{{Path.Combine(bobDownloads, "tool.exe")}}') {
+                $r = Invoke-HitSiemQuarantine $t $allowed
+                "$($r.ok)|$($r.message)"
+            }
+            """);
+        var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{harness}\"")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var output = p.StandardOutput.ReadToEnd();
+        var errors = p.StandardError.ReadToEnd();
+        p.WaitForExit(60000);
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.True(lines.Length == 3, output + errors);
+
+        Assert.StartsWith("False|Refused: a folder in the path is a junction", lines[0]);   // junction inside Downloads
+        Assert.StartsWith("False|Refused: a folder in the path is a junction", lines[1]);   // Downloads itself is a junction
+        Assert.StartsWith("True|Moved to", lines[2]);                                         // a normal user file still works
+        Assert.True(File.Exists(Path.Combine(outside, "system.dll")), "the file behind the junction must not move");
+        Assert.False(File.Exists(Path.Combine(bobDownloads, "tool.exe")));
+    }
+
+    private static void RemoveJunction(string link)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c rmdir \"{link}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        })!;
+        p.WaitForExit(30000);
+    }
+
+    private static void MakeJunction(string link, string target)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        })!;
+        p.WaitForExit(30000);
+        Assert.True(p.ExitCode == 0 && Directory.Exists(link), p.StandardError.ReadToEnd());
     }
 
     private sealed class Clock(DateTime start) : TimeProvider
