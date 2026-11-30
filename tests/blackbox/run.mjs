@@ -676,7 +676,208 @@ await test('SEC-24', 'Login brute force is rate-limited (429) per client', async
   return codes.join(',');
 });
 
+// ───────────────────────────── 2.12 Added in 2.0.2–2.0.5: MAC tables, static MACs, endpoints ─────────────────────────────
+const macRows = j => (Array.isArray(j) ? j : j?.entries ?? j?.items ?? []);
+const hexOf = m => String(m).replace(/[^0-9a-f]/gi, '').toLowerCase();
+await test('SW-02', 'MAC table per port on a simulated TP-Link switch: entries, VLAN, static and dynamic', async () => {
+  const devs = (await admin.get('/api/devices')).json;
+  const sw = devs.find(d => d.type === 'Switch' && /tp-?link/i.test(d.vendor ?? ''));
+  ok(sw, 'no simulated TP-Link switch');
+  let rows = [];
+  for (let i = 0; i < 40 && !rows.length; i++) { rows = macRows((await admin.get(`/api/devices/${sw.id}/mac-table`)).json); if (!rows.length) await sleep(15000); }
+  ok(rows.length > 0, 'MAC table empty after 10 min');
+  ok(rows.every(r => hexOf(r.mac).length === 12 && r.vlan >= 1 && r.vlan <= 4094), 'bad MAC or VLAN in table');
+  // Static entries appear on every fifth access port of the simulator, across the TP-Link switches.
+  let statics = rows.filter(r => r.static).length;
+  for (const d of devs.filter(x => x.type === 'Switch').slice(0, 10)) if (!statics) statics = macRows((await admin.get(`/api/devices/${d.id}/mac-table`)).json).filter(r => r.static).length;
+  ok(statics > 0, 'no static entries on the first switches');
+  const access = rows.filter(r => !r.static && r.macsOnPort === 1);
+  state.tpSwitch = sw.id; state.macSample = (access[0] ?? rows[0]);
+  return `${sw.name}: ${rows.length} entries, static entries seen ${statics}`;
+});
+await test('SW-03', 'MAC/IP search finds the port in every MAC notation and by IP', async () => {
+  const s = state.macSample; ok(s, 'needs SW-02');
+  const h = hexOf(s.mac);
+  const forms = [h.match(/../g).join(':'), h.match(/../g).join('-').toUpperCase(), h.match(/..../g).join('.')];
+  if (s.ip) forms.push(s.ip);
+  const counts = [];
+  for (const q of forms) {
+    const r = await admin.get('/api/mac-search?q=' + encodeURIComponent(q));
+    eq(r.status, 200, 'search ' + q);
+    const hits = macRows(r.json.results ?? r.json);
+    ok(hits.length > 0, 'no hit for ' + q);
+    counts.push(`${q}→${hits.length}`);
+  }
+  eq((await viewer.get('/api/mac-search?q=' + forms[0])).status, 200, 'viewer may search');
+  return counts.join(', ');
+});
+await test('SW-04', 'Port details: interfaces and port graph data for the port of a MAC', async () => {
+  const s = state.macSample; ok(s, 'needs SW-02');
+  const ifs = (await admin.get(`/api/devices/${state.tpSwitch}/interfaces`)).json;
+  const list = Array.isArray(ifs) ? ifs : ifs.items ?? [];
+  const port = list.find(i => i.id === s.interfaceId);
+  ok(port, 'port of the MAC not in the interface list');
+  eq((await admin.get(`/api/interfaces/${port.id}/metrics`)).status, 200, 'port metrics');
+  return `${port.name}: status ${port.operStatus ?? port.status}, speed ${port.speedBps ?? port.speed}`;
+});
+await test('SW-05', 'Static MAC add and remove on a simulated TP-Link port (CLI command, MAC table, audit)', async () => {
+  const s = state.macSample; ok(s, 'needs SW-02');
+  const mac = '02:00:5E:' + RUN.slice(0, 6).replace(/[^0-9a-f]/gi, '0').padEnd(6, '0').match(/../g).join(':').toUpperCase();
+  const body = { interfaceId: s.interfaceId, mac, vlan: s.vlan };
+  const add = await admin.post(`/api/devices/${state.tpSwitch}/static-macs`, body);
+  eq(add.status, 200, 'add'); ok(add.json.ok, 'add refused: ' + add.json.message);
+  ok(/mac address-table static/.test(add.json.command), 'command ' + add.json.command);
+  const rows = macRows((await admin.get(`/api/devices/${state.tpSwitch}/mac-table`)).json);
+  ok(rows.some(r => hexOf(r.mac) === hexOf(mac) && r.static), 'new static MAC not in the table');
+  const rem = await admin.post(`/api/devices/${state.tpSwitch}/static-macs/remove`, body);
+  eq(rem.status, 200, 'remove'); ok(rem.json.ok, 'remove refused: ' + rem.json.message);
+  ok(!macRows((await admin.get(`/api/devices/${state.tpSwitch}/mac-table`)).json).some(r => hexOf(r.mac) === hexOf(mac)), 'MAC still listed after remove');
+  const audit = ((await admin.get('/api/audit?take=200')).json.items ?? []).map(a => a.action);
+  ok(audit.includes('StaticMacAdded') && audit.includes('StaticMacRemoved'), 'audit ' + audit.slice(0, 10).join(','));
+  return `${mac} VLAN ${s.vlan}: ${add.json.command}`;
+});
+await test('SW-06', 'Static MAC refusals: multicast, bad VLAN, other vendor, Viewer and Operator', async () => {
+  const s = state.macSample; ok(s, 'needs SW-02');
+  const base1 = { interfaceId: s.interfaceId, vlan: s.vlan };
+  const multicast = (await admin.post(`/api/devices/${state.tpSwitch}/static-macs`, { ...base1, mac: '01:00:5E:00:00:01' })).json;
+  ok(!multicast.ok && /multicast|unicast/i.test(multicast.message), 'multicast: ' + multicast.message);
+  const vlan0 = (await admin.post(`/api/devices/${state.tpSwitch}/static-macs`, { ...base1, mac: '02:00:5E:00:00:02', vlan: 0 })).json;
+  ok(!vlan0.ok && /VLAN/i.test(vlan0.message), 'vlan: ' + vlan0.message);
+  const other = (await admin.get('/api/devices')).json.find(d => d.type === 'Switch' && d.vendor && !/tp-?link|juniper/i.test(d.vendor));
+  ok(other, 'no non-TP-Link/Juniper switch');
+  const otherIf = ((await admin.get(`/api/devices/${other.id}/interfaces`)).json ?? [])[0];
+  const vendor = (await admin.post(`/api/devices/${other.id}/static-macs`, { interfaceId: otherIf?.id ?? 0, mac: '02:00:5E:00:00:03', vlan: 10 })).json;
+  ok(!vendor.ok, 'other vendor accepted');
+  eq((await viewer.post(`/api/devices/${state.tpSwitch}/static-macs`, { ...base1, mac: '02:00:5E:00:00:04' })).status, 403, 'viewer');
+  eq((await operator.post(`/api/devices/${state.tpSwitch}/static-macs`, { ...base1, mac: '02:00:5E:00:00:04' })).status, 403, 'operator');
+  return `${other.vendor}: "${vendor.message}"`;
+});
+
+// Endpoint (PC) report route, as the GPO script calls it.
+const epMachine = 'qa-machine-' + RUN;
+const epName = ('QA-PC-' + RUN).toUpperCase();
+const epUser = 'qauser';
+const epFile = `C:\\Users\\${epUser}\\Downloads\\qa-tool-${RUN}.exe`;
+function epReport(extra = {}) {
+  return {
+    schema: 1, scriptVersion: '1.3.0', collectedUtc: new Date().toISOString(),
+    system: { computerName: epName, domain: 'qa.local', partOfDomain: true, manufacturer: 'QA', model: 'QA-1' },
+    filesCollected: true,
+    files: [
+      { path: epFile, user: epUser, folder: 'Downloads', size: 1234, modifiedUtc: new Date().toISOString(), createdUtc: new Date().toISOString(), sha256: 'a'.repeat(64) },
+      { path: 'C:\\Windows\\System32\\drivers\\etc\\hosts', user: 'System', folder: 'System', size: 824, modifiedUtc: new Date().toISOString(), sha256: 'b'.repeat(64) },
+    ],
+    ...extra,
+  };
+}
+async function epPost(headers, body) {
+  return anon.req('POST', '/api/endpoints/report', body ?? epReport(), { 'X-HitSiem-Machine': epMachine, ...headers });
+}
+await test('EP-01', 'Report route refuses missing/wrong key and unknown tokens before reading the body (BUG-013)', async () => {
+  eq((await epPost({})).status, 401, 'no key or token');
+  eq((await epPost({ 'X-HitSiem-Key': 'not-the-key' })).status, 401, 'wrong key');
+  eq((await epPost({ 'X-HitSiem-Token': 'forged-token' })).status, 401, 'unknown token');
+  const big = Buffer.alloc(7 * 1024 * 1024, 0x41);
+  const t = Date.now();
+  const r = await anon.req('POST', '/api/endpoints/report', big, { 'Content-Type': 'application/json', 'X-HitSiem-Machine': epMachine, 'X-HitSiem-Key': 'not-the-key' }).catch(e => ({ status: 'closed', text: e.message }));
+  ok(r.status === 401 || r.status === 'closed', 'large unauthenticated body: ' + r.status);
+  return `7 MB with a wrong key → ${r.status} in ${Date.now() - t} ms`;
+});
+await test('EP-02', 'Enrollment with the kit key, token afterwards, Workstation device, file search', async () => {
+  eq((await viewer.get('/api/endpoints/deployment')).status, 403, 'viewer deployment');
+  const dep = (await admin.get('/api/endpoints/deployment')).json;
+  ok(dep.enrollmentKey, 'no enrollment key');
+  const r = await epPost({ 'X-HitSiem-Key': dep.enrollmentKey });
+  eq(r.status, 200, 'enroll ' + r.text.slice(0, 200)); ok(r.json.token, 'no token');
+  state.epToken = r.json.token; state.epId = r.json.endpointId; state.epEnrolledAt = Date.now();
+  // With the key alone, the enrolled machine ID cannot be taken over.
+  eq((await epPost({ 'X-HitSiem-Key': dep.enrollmentKey })).status, 401, 'take-over with key');
+  const list = (await viewer.get('/api/endpoints')).json;
+  const row = (Array.isArray(list) ? list : list.items).find(e => e.id === state.epId);
+  ok(row && row.enrolled, 'endpoint not listed as enrolled');
+  const dev = (await admin.get('/api/devices')).json.find(d => d.name.toUpperCase() === epName);
+  ok(dev && dev.type === 'Workstation', 'no Workstation device: ' + (dev?.type ?? 'none'));
+  state.epDevice = dev.id;
+  const files = (await viewer.get('/api/endpoints/files?q=qa-tool-' + RUN)).json;
+  ok((Array.isArray(files) ? files : files.items).length === 1, 'file search');
+  return `endpoint ${state.epId}, device ${dev.id}`;
+});
+await test('EP-03', 'Quarantine: off by default, only listed non-system files, cancel, delivered with the next answer, result recorded', async () => {
+  ok(state.epId, 'needs EP-02');
+  const settings = (await admin.get('/api/settings')).json.endpoints;
+  eq(settings.allowRemediation, false, 'remediation must be off by default');
+  eq((await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile })).status, 403, 'quarantine while off');
+  try {
+    ok2(await admin.put('/api/settings/endpoints', { ...settings, allowRemediation: true }), 'enable');
+    eq((await viewer.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile })).status, 403, 'viewer');
+    eq((await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: 'C:\\Windows\\System32\\kernel32.dll' })).status, 400, 'unlisted file');
+    eq((await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: 'C:\\Windows\\System32\\drivers\\etc\\hosts' })).status, 400, 'system file');
+    const q1 = await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile });
+    eq(q1.status, 200, 'queue');
+    eq((await admin.post(`/api/endpoints/${state.epId}/actions/${q1.json.id}/cancel`, {})).status < 300, true, 'cancel pending');
+    const q2 = (await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile })).json;
+    // Reports are accepted once a minute per machine.
+    await sleep(Math.max(0, 62000 - (Date.now() - state.epEnrolledAt)));
+    const a1 = await epPost({ 'X-HitSiem-Token': state.epToken });
+    eq(a1.status, 200, 'report ' + a1.text.slice(0, 200));
+    const sent = (a1.json.actions ?? []).find(a => a.id === q2.id);
+    ok(sent && sent.kind === 'quarantine' && sent.path === epFile, 'action not handed out: ' + JSON.stringify(a1.json.actions));
+    ok(!(a1.json.actions ?? []).some(a => a.id === q1.json.id), 'cancelled action was handed out');
+    eq((await admin.post(`/api/endpoints/${state.epId}/actions/${q2.id}/cancel`, {})).status >= 400, true, 'sent action cannot be cancelled');
+    await sleep(62000);
+    const a2 = await epPost({ 'X-HitSiem-Token': state.epToken }, epReport({ actionResults: [{ id: q2.id, ok: true, message: 'Moved to C:\\ProgramData\\HIT SIEM\\Quarantine\\x.exe', utc: new Date().toISOString() }] }));
+    eq(a2.status, 200, 'report with result');
+    const actions = (await admin.get(`/api/endpoints/${state.epId}/actions`)).json;
+    const done = (Array.isArray(actions) ? actions : actions.items).find(a => a.id === q2.id);
+    ok(done && /done|ok|succeeded/i.test(String(done.status)) , 'result not recorded: ' + JSON.stringify(done));
+    const audit = ((await admin.get('/api/audit?take=200')).json.items ?? []).map(a => a.action);
+    ok(audit.includes('EndpointQuarantineQueued'), 'no audit entry');
+    return `action ${q2.id}: ${done.status}`;
+  } finally {
+    await admin.put('/api/settings/endpoints', { ...settings, allowRemediation: false });
+  }
+});
+await test('EP-04', 'Deployment kit: zip with script 1.3, configuration with key and pinned certificate, WEF subscription', async () => {
+  eq((await viewer.get('/api/endpoints/kit')).status, 403, 'viewer kit');
+  const r = await admin.get('/api/endpoints/kit');
+  eq(r.status, 200, 'kit');
+  const files = unzip(r.body);
+  const names = Object.keys(files);
+  const script = names.find(n => /HitSiemInventory\.ps1$/i.test(n));
+  const config = names.find(n => /hitsiem-endpoint\.json$/i.test(n));
+  ok(script && config, 'kit content ' + names.join(','));
+  ok(files[script].toString('utf8').includes("$ScriptVersion = '1.3.0'"), 'script is not 1.3.0');
+  const cfg = JSON.parse(files[config].toString('utf8').replace(/^\uFEFF/, ''));
+  ok(cfg.server && cfg.enrollmentKey && (cfg.thumbprint ?? cfg.certificateThumbprint), 'config ' + Object.keys(cfg).join(','));
+  ok(names.some(n => /subscription|\.xml$/i.test(n)), 'no WEF subscription in ' + names.join(','));
+  return names.join(', ');
+});
+await test('ALR-07', 'Built-in rules: 79 in total, 18 for endpoints', async () => {
+  const rules = (await admin.get('/api/rules')).json;
+  const list = Array.isArray(rules) ? rules : rules.items;
+  const ep = list.filter(x => /endpoint|usb|hosts file|malware|local admin|suspicious command|defender|new software|program or script/i.test(x.name));
+  ok(list.length >= 79, 'rules ' + list.length);
+  eq(ep.length, 18, 'endpoint rules');
+  return `${list.length} rules, ${ep.length} endpoint`;
+});
+await test('BAK-06', 'Backup contains the endpoint database (BUG-011)', async () => {
+  ok(state.epId, 'needs EP-02');
+  await sleep(61000); // heavy-operation rate limit after BAK-01..03
+  const r = await heavy(() => admin.post('/api/backups', {}));
+  ok(r.status < 300, 'backup ' + r.status);
+  const name = r.json.name;
+  const files = unzip((await admin.get('/api/backups/' + encodeURIComponent(name))).body);
+  ok(Object.keys(files).includes('data/endpoints.db'), 'no endpoints.db in ' + Object.keys(files).join(','));
+  return `${name}: ${Object.keys(files).filter(f => f.startsWith('data/')).join(', ')}`;
+});
+
 // cleanup
+await test('CLN-02', 'Cleanup: delete the QA endpoint and its device', async () => {
+  if (!state.epId) return 'nothing to delete';
+  const r = await admin.del(`/api/endpoints/${state.epId}?deleteDevice=true`);
+  ok(r.status < 300, 'delete ' + r.status);
+  return 'deleted';
+});
 await test('CLN-01', 'Cleanup: delete QA devices', async () => {
   const csvIds = (await admin.get('/api/devices')).json.filter(d => d.name.startsWith('QA-CSV-')).map(d => d.id);
   const ids = [...csvIds, ...(state.bulkIds ?? []), ...(state.typeIds ?? []), state.xssId, state.qaSwitch].filter(Boolean);
