@@ -21,7 +21,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '2.0.4',
+    [string]$Version = '2.0.5',
     [string]$Configuration = 'Release',
     [switch]$Offline,
     [switch]$PrepareOffline,
