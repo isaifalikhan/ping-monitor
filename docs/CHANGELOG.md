@@ -1,12 +1,20 @@
 # Changelog
 
-## Unreleased
+## 2.0.5 (2026-11-30)
+
+Fixes from the 2.0.4 release QA. **Copy the new `HitSiemInventory.ps1` (1.3.0) to NETLOGON.**
 
 - **Backups include the endpoint database (BUG-011, High).** Backups from 2.0.2–2.0.4 left out `endpoints.db`, so a
   restore lost all PC data and every PC was refused afterwards. Backup and restore now include it; restoring an
   older backup without it keeps the current file. An enrollment key encrypted on another server is replaced
   automatically; enrolled PCs keep their tokens. After moving to a new server with a new certificate or address,
   give the PCs the new deployment kit’s `hitsiem-endpoint.json`.
+- **Quarantine and file list no longer follow junctions (BUG-012, High; script 1.3.0).** A user could replace their
+  Downloads folder with a junction to a system folder: system files were then listed as downloads, raised alerts,
+  and a quarantine would have moved them as SYSTEM. The script now skips any file root under a junction or link,
+  and refuses to quarantine a file when any folder in its path is one.
+- **PC report route checks credentials first (BUG-013, Medium).** Unauthenticated requests are refused from the
+  headers alone, before the body (up to 8 MB, 64 MB decompressed) is read.
 
 ## 2.0.4 (2026-11-27)
 
@@ -26,6 +34,18 @@
 
 ## 2.0.2 (2026-11-26)
 
+*Completed 2026-11-30: the first five items shipped in 2.0.2 but were missing from this list.*
+
+- **HIT SIEM:** the product is now HIT SIEM (Heavy Industries Taxila) with the HIT logo in the console, browser tab,
+  program and installer icons. Internal names (service `NetWatch`, folders, firewall rules, event-log source) are
+  unchanged, so upgrades from NetWatch-branded versions keep working.
+- **TP-Link switches:** detected by sysObjectID; CPU and memory from TPLINK-SYSMONITOR-MIB (busiest unit of a stack).
+- **MAC address table per port:** every 15 minutes per switch and router from Q-BRIDGE-MIB / BRIDGE-MIB, static and
+  dynamic entries, VLAN, IP from the ARP tables of routed switches; *MAC addresses* tab with filters, and
+  *Find a MAC or IP address* on the Switches page. Fixes an empty MAC tab on TP-Link Omada switches (port positions).
+- **Port details:** clicking a port tile opens status, speed vs expected, duplex, traffic, utilization, errors, flaps,
+  port MAC and the MAC addresses on the port, above its graphs.
+- **Fix (BUG-010):** the alert engine counted signals as processed before their alerts were saved.
 - **Static MACs from HIT SIEM:** admins add or remove a static MAC address on a switch port (TP-Link and Juniper)
   from the port details; HIT SIEM runs the CLI commands over SSH, saves the configuration and writes every attempt to
   the audit log. Device form: *SSH credential (CLI)* for switches and routers.
@@ -36,7 +56,7 @@
   sends each Windows machine's inventory over HTTPS: hardware, OS, processes, services, software, updates and
   missing patches, firewall and antivirus state, users and local administrators, ports and connections, USB
   devices, startup programs, shares. Per-machine enrollment tokens, change history, fleet-wide software and process
-  search, new device type *Workstation* (not pinged), 15 built-in rules. Windows Event Forwarding adds live endpoint
+  search, new device type *Workstation* (not pinged), 16 built-in rules (18 from 2.0.3). Windows Event Forwarding adds live endpoint
   events (process starts with suspicious command lines, local admin added, USB storage, malware, new services, log
   cleared). Deployment kit with GPO instructions under *Endpoints → Deployment*.
 

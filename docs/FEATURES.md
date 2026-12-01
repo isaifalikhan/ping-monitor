@@ -1,4 +1,6 @@
-# HIT SIEM 2.0.4 — Feature list
+# HIT SIEM 2.0.5 — Feature list
+
+**Revision 2026-11-30 (2.0.5).** Fixes BUG-011, BUG-012 and BUG-013 (backup of the PC database, quarantine through junctions, report-route credential check; endpoint script 1.3.0); BAK-01 and BAK-02 are Available again. Release status: [qa/RELEASE_REPORT_2.0.5.md](qa/RELEASE_REPORT_2.0.5.md).
 
 **Revision 2026-11-29 (2.0.4).** The product is now called HIT SIEM. This revision adds the 19 features released
 in 2.0.2–2.0.4: PLT-13, SW-28 to SW-33, and the new section 14 (Endpoints, EP-01 to EP-12). It also adds endpoint
@@ -56,11 +58,11 @@ because the browser on the build PC does not trust HIT SIEM’s self-signed cert
 | 8. Alerting | 20 | 18 | 0 | 2 |
 | 9. Dashboards and UI | 17 | 16 | 1 | 0 |
 | 10. Reports | 12 | 10 | 1 | 1 |
-| 11. Backup and restore | 7 | 4 | 2 | 1 |
+| 11. Backup and restore | 7 | 6 | 0 | 1 |
 | 12. Pilot and support tools | 5 | 5 | 0 | 0 |
 | 13. Installation and upgrade | 8 | 2 | 1 | 5 |
 | 14. Endpoints (Windows PCs) | 12 | 8 | 0 | 4 |
-| **Total available** | **194** | **115** | **11** | **68** |
+| **Total available** | **194** | **117** | **9** | **68** |
 | of which new in 2.0.2–2.0.4 | 19 | 11 | 0 | 8 |
 | ⛔ Not available (table G) | 8 | | | |
 
@@ -2252,7 +2254,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs HIT SIE
 | Configuration | Enabled (on), time 02:00, include metrics (on), keep 14 (1–365), folder (default `backups\`, or absolute local path / UNC share). |
 | Requirements | Write access to the target folder for LocalSystem (UNC: computer account). |
 | Permissions | Admin |
-| Status | 🟡 Limited — BUG-011 (High): the published 2.0.2–2.0.4 installers leave `endpoints.db` out of backups, so a restore loses all PC data and every PC must be re-enrolled by hand. Fixed in the source on 2026-11-29 (backup and restore include it; regression tests in `Wp8BackupTests`); becomes ✅ with the next installer build. |
+| Status | ✅ Available — includes `endpoints.db` since 2.0.5 (BUG-011: the 2.0.2–2.0.4 installers left it out; restoring one of their backups keeps the current file). |
 
 #### BAK-02 · Manual backup and download
 
@@ -2265,7 +2267,7 @@ In addition, from the **Directory Service** and **DFS Replication** logs HIT SIE
 | Configuration | — |
 | Requirements | — |
 | Permissions | Admin |
-| Status | 🟡 Limited — BUG-011 (High): the published 2.0.2–2.0.4 installers leave `endpoints.db` out of backups, so a restore loses all PC data and every PC must be re-enrolled by hand. Fixed in the source on 2026-11-29 (backup and restore include it; regression tests in `Wp8BackupTests`); becomes ✅ with the next installer build. |
+| Status | ✅ Available — includes `endpoints.db` since 2.0.5 (BUG-011: the 2.0.2–2.0.4 installers left it out; restoring one of their backups keeps the current file). |
 
 #### BAK-03 · Portable backup (credentials)
 
@@ -2519,7 +2521,7 @@ Windows Event Forwarding sends selected PC events to the HIT SIEM server. Endpoi
 | Field | Content |
 |---|---|
 | What it does | Collects each Windows PC’s hardware, operating system, processes, services, installed software, installed updates and missing security patches, firewall and antivirus state, users and local administrators, listening ports and connections, USB devices, startup programs and shares. |
-| How it works | The script (version 1.2) runs every 30 minutes (5–1440) as SYSTEM and posts to `/api/endpoints/report` over HTTPS with HIT SIEM’s certificate pinned. Endpoint settings are returned with each answer, so most changes reach the PCs without a new kit. A section that fails on the PC is reported as failed, not as “everything removed”. Oversized reports are capped. |
+| How it works | The script (version 1.3.0 in 2.0.5) runs every 30 minutes (5–1440) as SYSTEM and posts to `/api/endpoints/report` over HTTPS with HIT SIEM’s certificate pinned. Endpoint settings are returned with each answer, so most changes reach the PCs without a new kit. A section that fails on the PC is reported as failed, not as “everything removed”. Oversized reports are capped. |
 | What you see | Endpoints → Computers; machine page with tabs Overview, Processes, Services, Software, Updates, Network, Users, USB, Startup, Files, Changes, Events. |
 | Alerts | Endpoint rules A-62 to A-79 (EP-06). |
 | Configuration | Endpoints → Deployment: inventory on/off, interval, collect process command lines, collect connections, stale after 48 h, antivirus signatures older than 7 days count as not protecting. |
@@ -2534,7 +2536,7 @@ Windows Event Forwarding sends selected PC events to the HIT SIEM server. Endpoi
 | Field | Content |
 |---|---|
 | What it does | Only PCs that know the enrollment key can register; after that each PC uses its own token. |
-| How it works | The first report carries the enrollment key from the kit; HIT SIEM answers with a per-machine token; only its SHA-256 hash is stored, and it is compared in constant time. The enrollment key is kept DPAPI-protected in `endpoints.db`. Rotating the key keeps enrolled machines working. A second machine claiming the name of an active one is refused; a silent one is replaced. The report route accepts 6 requests per minute per source IP. |
+| How it works | The first report carries the enrollment key from the kit; HIT SIEM answers with a per-machine token; only its SHA-256 hash is stored, and it is compared in constant time. The enrollment key is kept DPAPI-protected in `endpoints.db`. Since 2.0.5 the route checks the machine token or enrollment key from the headers before it reads the report body (BUG-013). Rotating the key keeps enrolled machines working. A second machine claiming the name of an active one is refused; a silent one is replaced. The report route accepts 6 requests per minute per source IP. |
 | What you see | Endpoints → Deployment: rotate key; machine page: reset, delete. |
 | Alerts | — |
 | Configuration | — |
@@ -2684,7 +2686,7 @@ Windows Event Forwarding sends selected PC events to the HIT SIEM server. Endpoi
 | Field | Content |
 |---|---|
 | What it does | An admin moves a listed file on a PC into a protected, restorable quarantine folder on that PC. |
-| How it works | The action is confirmed, audited and queued; it is handed to the PC with its next report answer, carried out by the script (1.2) as SYSTEM, and the result reported back (pending → sent → done or failed). Only files HIT SIEM listed can be chosen. The script itself refuses any path outside the user folders, reparse points and the quarantine folder, whatever the server asks. Pending actions can be cancelled; sent ones cannot. |
+| How it works | The action is confirmed, audited and queued; it is handed to the PC with its next report answer, carried out by the script (1.2) as SYSTEM, and the result reported back (pending → sent → done or failed). Only files HIT SIEM listed can be chosen. The script itself refuses any path outside the user folders, reparse points, paths through a junction or link (script 1.3.0, BUG-012) and the quarantine folder, whatever the server asks. Pending actions can be cancelled; sent ones cannot. |
 | What you see | Machine page → Files: *Quarantine* button and the remediation actions panel. |
 | Alerts | — |
 | Configuration | Endpoints → Deployment: *Allow file quarantine actions* — **off by default**. |

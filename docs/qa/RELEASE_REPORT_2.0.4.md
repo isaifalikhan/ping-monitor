@@ -1,3 +1,6 @@
+> **Superseded:** see [RELEASE_REPORT_2.0.5.md](RELEASE_REPORT_2.0.5.md) (2026-11-30). 2.0.5 fixes BUG-011, BUG-012 and
+> BUG-013; this report stays as the record of the 2.0.4 review.
+
 **NO-GO** — HIT SIEM 2.0.4 is not yet cleared for installation in the production network.
 
 The 2.0.0 blockers are all still open:
@@ -36,7 +39,8 @@ day.
 - **Release package:** `release/hit-siem-2.0.4/HIT-SIEM-Setup-2.0.4.exe`, 54,299,356 bytes. SHA-256
   `5011d6fd…e262b749` matches `SHA256SUMS.txt`. This report did not rebuild the installer, so it does not show that
   the installer matches the source.
-- **Versions:** there is no 2.0.1. The version went from 2.0.0 to 2.0.2 (`4b8251f`). The installers in
+- **Versions:** no 2.0.1 was committed or published; the version in the source went from 2.0.0 to 2.0.2 (`4b8251f`).
+  A local `artifacts/HIT-SIEM-Setup-2.0.1.exe` (2026-11-23) was built with `-Version 2.0.1` but is not in `release/`. The installers in
   `release/hit-siem-2.0.0/` were rebuilt after rc2 with later features (see their SHA256SUMS history). No `v2.0.x`
   release tag exists, only `v2.0.0-rc1` and `v2.0.0-rc2`, because the gate was never GO.
 - **Bugs:** 11 found to date (Critical 1, High 2, Medium 4, Low 4). 10 are fixed. **Open: C/H/M/L = 0/0/1/0

@@ -1,4 +1,4 @@
-# NetWatch 2.0.0 — release test plan
+# HIT SIEM release test plan (2.0.0; cases added for 2.0.5)
 
 Scope: the whole product (service, API, UI, collectors, alerting, reports, backup, installer, build) in simulator mode
 at full scale (120 switches, 20 servers, 40 VMs, 4 ESXi hosts + vCenter, 2 DCs) unless stated; soak at 2× scale.
@@ -80,6 +80,11 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 | ID | Test | Expected |
 |---|---|---|
 | SW-01 | Port traffic and utilization on 10 switches | Every interface has bps; utilization 0–100 %; no negative rates |
+| SW-02 | MAC table on a TP-Link switch (2.0.2+) | Entries with valid MAC and VLAN 1–4094; static entries present |
+| SW-03 | MAC/IP search in colon, dash and dotted notation and by IP | Each finds the port; Viewer may search |
+| SW-04 | Port details data for the port of a MAC | Port in the interface list; port metrics 200 |
+| SW-05 | Static MAC add/remove on a simulated TP-Link port | `mac address-table static …` sent; table shows it static, then gone; audit StaticMacAdded/Removed |
+| SW-06 | Static MAC refusals | Multicast MAC, VLAN 0, other vendor refused; Viewer and Operator 403 |
 | SW-10 | Counter math: 32/64-bit wrap, reboot (sysUpTime reset), long gap, impossible spike | Correct deltas; no rate after reboot or gap |
 | SW-11 | SNMP v2c / v3 (authNoPriv, authPriv SHA/AES, wrong password) | Collected; wrong password → clear error |
 | SW-12 | Health per vendor profile (Cisco, ProCurve, ArubaOS-CX, Juniper, generic) | CPU, memory, temperature, fans, PSU from sample walks |
@@ -129,6 +134,7 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 | ALR-04 | Rule CRUD; unknown key / missing operator / negative duration | 400 for invalid |
 | ALR-05 | Channel test buttons without configuration | Clear answer, no 500 |
 | ALR-06 | Recipient/sender without domain | 400 |
+| ALR-07 | Built-in rules after 2.0.3 | 79 rules, 18 for endpoints |
 | ALR-10 | Threshold: exactly at limit for 10 min (GreaterThan) | No alert |
 | ALR-11 | Threshold: above for < duration / ≥ duration; dip restarts the timer | Raised only after the full duration |
 | ALR-12 | Hysteresis: between clear and limit stays open; at clear → resolved with notification | As stated |
@@ -158,11 +164,12 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 | RPT-02 | Empty range, reversed range, very large range | 200 / 400 / 400 (366-day limit) |
 | RPT-03 | Scheduled report run now | File saved and listed |
 | NOC-01 | NOC mode: kiosk link, no timeout, rotation, sound | As `Wp9NocTests`, SEC-07, SEC-32 |
-| BAK-01 | Backup now; download; content | Valid zip with the 3 databases; no plain secret |
+| BAK-01 | Backup now; download; content | Valid zip with the databases; no plain secret |
 | BAK-02 | Corrupted and truncated backup | Restore refused, nothing scheduled |
 | BAK-03 | Portable backup password policy | Weak password 400 |
 | BAK-04 | Restore into a new data folder (same machine) | Command succeeds; restored folder self-tests; contents equal the backup |
 | BAK-05 | Restore on a different machine with the portable password | Credentials usable there |
+| BAK-06 | Backup with endpoints reporting (BUG-011) | Zip contains `data/endpoints.db` |
 
 ## 2.10 Pilot tools
 
@@ -175,6 +182,7 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 
 | ID | Test | Expected |
 |---|---|---|
+| REL-02 | PC load (`tests/blackbox/endpoint-load.mjs`): N PCs from their own source addresses, realistic inventories (2,000 files each), 3 cycles | All accepted; latency p95 < 5 s; no 5xx; 7th report per minute from one address → 429 |
 | REL-01 | Soak 2× (240 switches, ~12,500 interfaces, 4,000 DC events/min, 5 % slow, 2 % timeouts) ≥ 4 h | RAM flat after warm-up, 0 overruns, 0 dropped samples, no growing queue; record CPU, RAM, handles, DB growth |
 | FLT-01 | Service killed (`taskkill /F`) mid-write, restarted | DBs pass integrity check; open alerts and counter states reloaded; polling resumes |
 | FLT-02 | All 3 databases exclusively locked for 45 s | No crash; reads keep working; errors logged; full recovery after release |
@@ -194,6 +202,16 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 | AIR-02 | `check-offline.mjs`; scan of sources for external URLs | Pass; only XML namespace identifiers |
 | AIR-03 | `build.ps1 -Offline` with an empty NuGet cache and HTTP(S) forced to a dead proxy | Build, tests, exe and installer succeed |
 | AIR-04 | Isolated VM, firewall logging incl. DNS/CRL/OCSP, 1 h | Zero attempts |
+
+## 2.14 Endpoints — Windows PCs (2.0.2+)
+
+| ID | Test | Expected |
+|---|---|---|
+| EP-01 | Report route without key, with a wrong key, with an unknown token; 7 MB body with a wrong key | 401 each; the large body refused at once (BUG-013) |
+| EP-02 | Enroll with the kit key; token afterwards; key alone cannot take over; Workstation device; file search | 200 + token; 401; listed as enrolled; device type Workstation; 1 hit |
+| EP-03 | Quarantine: off by default; Viewer; unlisted file; system file; queue, cancel, deliver with the next answer, result recorded, sent action not cancellable | 403; 403; 400; 400; action handed out once, status done, audit EndpointQuarantineQueued |
+| EP-04 | Deployment kit | Zip with script 1.3.0, configuration (server, key, thumbprint), WEF subscription; Viewer 403 |
+| EP-05 | Script quarantine through junctions (xUnit, real junctions) | Refused inside and as the Downloads folder; normal file moved (BUG-012) |
 
 ## 2.13 Documentation
 

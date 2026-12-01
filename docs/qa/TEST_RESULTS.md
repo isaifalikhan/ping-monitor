@@ -1,6 +1,50 @@
-# NetWatch 2.0.0 — test results (release QA, 2026-11-22)
+# HIT SIEM test results (release QA 2.0.0, 2026-11-22; 2.0.5, 2026-11-30)
 
-Test plan: [TEST_PLAN.md](TEST_PLAN.md) · bugs: [BUGS.md](BUGS.md) · summary: [RELEASE_REPORT.md](RELEASE_REPORT.md)
+Test plan: [TEST_PLAN.md](TEST_PLAN.md) · bugs: [BUGS.md](BUGS.md) · summaries: [RELEASE_REPORT_2.0.5.md](RELEASE_REPORT_2.0.5.md),
+[RELEASE_REPORT.md](RELEASE_REPORT.md) (2.0.0)
+
+## 2.0.5 (2026-11-30)
+
+**Environment.**
+- Same build PC (Windows 11 Pro, not elevated), .NET SDK 10.0.404, Node 24.22, Inno Setup 6.
+- Release exe from `build.ps1 -Offline` (version 2.0.5), run in console mode with `--simulate` on separate data
+  folders and ports: 9443 soak, 9444 functional, 9445 PC load.
+- The installed HIT SIEM service holds 8443, UDP 162 and 514, so the test instances moved their receivers to free
+  ports.
+- Not available here, as for 2.0.0: admin rights, a Windows Server 2022 VM, real devices, an LDAP server, a browser
+  that trusts the certificate.
+
+| Suite | Run | Passed | Failed | Skipped |
+|---|---|---|---|---|
+| xUnit (inside `build.ps1 -Offline`, Release) | 396 | 396 | 0 | 0 |
+| vitest (UI) | 11 | 11 | 0 | 0 |
+| UI offline check (`check-offline.mjs`) | 1 | 1 | 0 | 0 |
+| Black-box API (`tests/blackbox/run.mjs`) against the release exe, fresh data folder | 65 | 65 | 0 | 0 (543 s) |
+
+**New cases (2.0.2–2.0.5 features).**
+
+| ID | Result | Evidence |
+|---|---|---|
+| SW-02 | PASS | SIM-ACC-SW-004: 147 entries, static entries seen 7 |
+| SW-03 | PASS | 3c:10:00:0e:00:02→1, 3C-10-00-0E-00-02→1, 3c10.000e.0002→1, 10.14.10.2→1 |
+| SW-04 | PASS | Gi1/0/2: status 1, speed 1000000000; port metrics 200 |
+| SW-05 | PASS | 02:00:5E:00:00:D0 VLAN 10: `mac address-table static 02:00:5e:00:00:d0 vid 10 interface gigabitEthernet 1/0/2`; added and removed; audit entries |
+| SW-06 | PASS | multicast and VLAN 0 refused; HP switch: “Changing static MACs is supported on TP-Link and Juniper switches …”; Viewer and Operator 403 |
+| EP-01 | PASS | no key / wrong key / unknown token → 401; 7 MB with a wrong key → 401 in 9 ms (BUG-013) |
+| EP-02 | PASS | enrolled with the kit key, token returned; key alone cannot take over (401); Workstation device; file search 1 hit |
+| EP-03 | PASS | off by default (403); Viewer 403; unlisted and system file 400; queued, cancelled, re-queued; handed out with the next answer; sent action not cancellable; result recorded: done; audit EndpointQuarantineQueued |
+| EP-04 | PASS | HitSiemInventory.ps1 (1.3.0), hitsiem-endpoint.json, HitSiem-Endpoints-Subscription.xml, HitSiem-Endpoints-Query.xml, README.txt; Viewer 403 |
+| EP-05 | PASS | xUnit `Quarantine_in_the_script_refuses_files_reached_through_a_junction` with real junctions (BUG-012) |
+| ALR-07 | PASS | 79 rules, 18 endpoint |
+| BAK-06 | PASS | backup contains data/endpoints.db, events.db, metrics.db, netwatch.db (BUG-011) |
+| REL-02 | PASS | 500 PCs × 2 cycles at the real 30-min interval: 997/1,000 accepted, 0 errors (3 × 429 in minute 1 from the smoke test’s leftover window); p50 51 ms, p95 293 ms, max 444 ms; CPU 6–7 % enrolling, 2.5 % steady; working set 367 → 423 MB; endpoints.db 426 MB (≈ 0.85 MB/PC); 8 reports/min from one address → 6 × 200, 2 × 429 |
+| REL-01 (2.0.5) | PASS (4 h) | 2× scale, 4,000 DC events/min, 5 % slow, 2 % timeouts, 240 min: 73,362 polls, 0 overruns, 0 queued, 59 failed polls (injected timeouts); 0 dropped samples/alerts/messages; CPU 2.6–3.3 %; working set 415 / 424 / 434 / 420 MB at the end of each hour; average poll 358 → 558 ms, max 6.9 s. 24-hour run still open |
+
+All 2.0.0 cases of the black-box suite passed again on 2.0.5 (SEC-01…24, INV-01…09, ALR-01…06, DSH-01/02,
+RPT-01…03, BAK-01…03, PLT-01/02, DC-01, VMW-01, SW-01). NOT RUN as for 2.0.0, for the same reasons: UI-01,
+ALR-25, ALR-30, FLT-05, AIR-04, BAK-05, DOC-01/02, INS-01…06.
+
+## 2.0.0 (2026-11-22)
 
 **Environment.** Build PC: Windows 11 Pro 10.0.26200 (not elevated), .NET SDK 10.0.404, Node 24.22, Inno Setup 6.
 Instances run from the Release build in console mode with `--simulate` on separate data folders and ports

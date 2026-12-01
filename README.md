@@ -54,7 +54,7 @@ certificate import, locked packages. See [docs/CHANGELOG.md](docs/CHANGELOG.md).
 | [docs/security-review.md](docs/security-review.md) | Security review and performance test |
 | [docs/decisions.md](docs/decisions.md) | Decisions taken during 2.0 |
 | [docs/FEATURES.md](docs/FEATURES.md) | Complete feature list with status (summary: [FEATURES_SUMMARY.md](docs/FEATURES_SUMMARY.md), spreadsheet: [FEATURES.csv](docs/FEATURES.csv)) |
-| [docs/qa/RELEASE_REPORT_2.0.4.md](docs/qa/RELEASE_REPORT_2.0.4.md) | Release status of 2.0.4 (NO-GO) and what blocks it; bugs in [docs/qa/BUGS.md](docs/qa/BUGS.md) |
+| [docs/qa/RELEASE_REPORT_2.0.5.md](docs/qa/RELEASE_REPORT_2.0.5.md) | Release status of 2.0.5 and what remains before production; bugs in [docs/qa/BUGS.md](docs/qa/BUGS.md) |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Release history |
 
 ## Repository layout

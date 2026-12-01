@@ -19,10 +19,12 @@ black-box test → commit.
 | BUG-008 | High | `build.ps1 -Offline` fails at the test step (`dotnet test` has no `--source`) | Fixed | offline build re-run with empty NuGet cache and network blocked (TEST_RESULTS AIR-03) |
 | BUG-009 | **Critical** | Reinstall/upgrade leaves every existing data file with an empty ACL; the service cannot start (found by the first real install, after rc1) | Fixed in rc2 (`7b6b9d8`); **verified** on the owner's PC | `QaInstallerAclTests` (3 tests) |
 | BUG-010 | Low | Alert engine counted signals as processed before the resulting alerts were saved; alert tests failed intermittently under load (stopped the rc build twice) | Fixed (`AlertManager`) | `QaAlertLifecycleTests.Processed_signal_count_never_runs_ahead_of_the_stored_alerts` (fails reliably without the fix) |
-| BUG-011 | High | Backups leave out `endpoints.db`; after a restore or server move every PC is refused and endpoint data is gone (2.0.2–2.0.4) | Fixed in the source 2026-11-29; **not yet in a published installer** | `Wp8BackupTests.Backup_and_restore_include_the_endpoint_database_so_enrolled_pcs_keep_reporting` (fails without the fix), `Restoring_a_backup_without_endpoints_keeps_the_current_endpoint_database`, `Enrollment_key_from_another_server_is_replaced_and_enrolled_pcs_keep_their_tokens` |
+| BUG-011 | High | Backups leave out `endpoints.db`; after a restore or server move every PC is refused and endpoint data is gone (2.0.2–2.0.4) | Fixed in 2.0.5 (`2168cc5`) | `Wp8BackupTests.Backup_and_restore_include_the_endpoint_database_so_enrolled_pcs_keep_reporting` (fails without the fix), `Restoring_a_backup_without_endpoints_keeps_the_current_endpoint_database`, `Enrollment_key_from_another_server_is_replaced_and_enrolled_pcs_keep_their_tokens`; black-box `BAK-06` |
+| BUG-012 | High | Quarantine and file list follow a junction in a user folder: system files listed as downloads and movable as SYSTEM (script 1.1–1.2) | Fixed in 2.0.5 (script 1.3.0) | `EndpointInventoryTests.Quarantine_in_the_script_refuses_files_reached_through_a_junction` (real junctions; fails with script 1.2) |
+| BUG-013 | Medium | PC report route reads, decompresses and parses the body before checking the key or token | Fixed in 2.0.5 | `EndpointInventoryTests.Preflight_refuses_unknown_clients_from_the_headers_with_the_same_rules_as_ingest`; black-box `EP-01` |
 
-Totals: found 11 (Critical 1, High 2, Medium 4, Low 4) · fixed 10 · **open 1 Medium (BUG-006)**. The BUG-011 fix
-still has to reach users in a new installer build.
+Totals: found 13 (Critical 1, High 3, Medium 5, Low 4) · fixed 12 · **open 1 Medium (BUG-006)**. BUG-011, BUG-012 and BUG-013
+are fixed in 2.0.5.
 BUG-009 was found after the QA run, by the first real installation; its fix is in `2.0.0-rc2` and was verified by
 reinstalling rc2 over the damaged folder. BUG-011 was found on 2026-11-29 while preparing the 2.0.4 release report.
 
@@ -202,6 +204,49 @@ reinstalling rc2 over the damaged folder. BUG-011 was found on 2026-11-29 while 
 - **Status:** fixed in the source; the published 2.0.2–2.0.4 installers still have the bug, so a new installer
   build is needed. Moving to a new server also needs a new deployment kit for the PCs when the certificate or
   server address changes (they pin both); see backup-restore-guide.md.
+
+## BUG-012 — Quarantine and file list follow a junction in a user folder (High, fixed in 2.0.5)
+
+- **Found:** 2026-11-30, security review of the 2.0.4 quarantine path. Affects script 1.1–1.2 (2.0.3–2.0.4).
+- **Steps** (no admin rights needed on the PC):
+  1. A user replaces their own `Downloads` with a junction to a system folder, or puts a junction inside it
+     (`mklink /J`).
+  2. Wait for the next inventory.
+  3. An admin quarantines one of the listed files.
+- **Expected:** files behind a junction are neither listed nor moved.
+- **Actual:**
+  - The file walk skipped junctions inside a folder but not the roots themselves, so system files were listed as the
+    user’s Downloads. They raised *Program or script file in user folders* alerts and could be chosen for quarantine.
+  - `Invoke-HitSiemQuarantine` checked only that the file itself is not a reparse point and that its path text
+    starts with an allowed folder. A path through a junction passed, and the script, running as SYSTEM, moved the
+    file behind it.
+  - Reproduced with real junctions: the old script answered `True|Moved to …` for a file reached through a junction
+    inside Downloads.
+- **Impact:** a user can plant system files as suspicious downloads; an admin who quarantines one moves a system
+  file as SYSTEM (machine damaged). Quarantine is off by default and admin-only, which limits it. Rated High because
+  the feature exists to protect the PC.
+- **Fix (script 1.3.0, 2.0.5):** `Test-HitSiemReparseInPath` checks the path and every folder above it. A file root
+  under a junction is not listed, and quarantine refuses a file whose path contains a junction or link (“Refused: a
+  folder in the path is a junction or link”).
+- **Remaining risk:** a user could swap a folder for a junction in the milliseconds between the check and the move.
+  That needs the admin to quarantine that user’s file at that moment; accepted and documented.
+- **Regression test:** `EndpointInventoryTests.Quarantine_in_the_script_refuses_files_reached_through_a_junction`.
+  It loads the two functions from the shipped script into Windows PowerShell and uses two real junctions (one
+  inside Downloads, one that is Downloads). A normal file is still moved. The test fails with script 1.2.
+- **Deploy:** copy the new `HitSiemInventory.ps1` (1.3.0) to NETLOGON.
+
+## BUG-013 — PC report route reads the body before checking the key or token (Medium, fixed in 2.0.5)
+
+- **Found:** 2026-11-30, security review of `POST /api/endpoints/report` (anonymous by design).
+- **Actual:** the handler read up to 8 MB, decompressed up to 64 MB and parsed the JSON before
+  `EndpointIngestService` checked the enrollment key or machine token. Any host on the network could make the
+  server do that work without credentials, held back only by the 6-requests-per-minute-per-IP limit.
+- **Fix:** `EndpointIngestService.Preflight` checks the headers with the same rules as the ingest: inventory on,
+  machine-ID format, the machine’s token if it is enrolled, else the enrollment key. The route refuses before
+  touching the body (401/400/403).
+- **Regression tests:**
+  - `EndpointInventoryTests.Preflight_refuses_unknown_clients_from_the_headers_with_the_same_rules_as_ingest`;
+  - black-box `EP-01`: a 7 MB body with a wrong key is refused at once.
 
 ## Not bugs (investigated)
 

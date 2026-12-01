@@ -1,9 +1,9 @@
-# HIT SIEM 2.0.4 — Feature summary for management
+# HIT SIEM 2.0.5 — Feature summary for management
 
-*Revised 2026-11-29 for 2.0.4: 19 features added since 2.0.0. These were checked with the automated tests and on a
+*Revised 2026-11-30 for 2.0.5 (fixes BUG-011, BUG-012, BUG-013); 19 features were added since 2.0.0. These were checked with the automated tests and on a
 running instance in simulator mode. The 2.0.0 features are as compiled on 2026-11-22. Full details:
 [FEATURES.md](FEATURES.md) · spreadsheet: [FEATURES.csv](FEATURES.csv) · release status:
-[qa/RELEASE_REPORT_2.0.4.md](qa/RELEASE_REPORT_2.0.4.md).*
+[qa/RELEASE_REPORT_2.0.5.md](qa/RELEASE_REPORT_2.0.5.md).*
 
 ## What HIT SIEM is
 
@@ -115,9 +115,8 @@ the monitored systems and no internet access, and it brings no external software
   - VMware
 
   They can run on demand or on a daily, weekly or monthly schedule with e-mail. Searches export to CSV.
-- Automatic nightly backups that run while the service keeps working. Backups from the published 2.0.2–2.0.4
-  installers do not include the endpoint (PC) database (BUG-011). This is fixed in the source and needs a new
-  installer build.
+- Automatic nightly backups that run while the service keeps working, including the PC database since 2.0.5
+  (BUG-011: the 2.0.2–2.0.4 installers left it out).
 - A portable backup lets you move to a new server, and restores can be started from the console.
 - Pilot tools:
   - connection tests for 10 protocols
@@ -140,8 +139,11 @@ Plan the disk for the history:
 - DC security events take about 0.34 GB per day at 1,000 events per minute with the default logon filter (0.45 GB
   without it), so the event retention period sets most of the disk need.
 
-**Not yet measured:** the load from PCs. Each PC reports every 30 minutes, file lists hold up to 20,000 files per PC,
-and stored process starts add about 1,000–3,000 events per PC per day. Size the server for the PC count in the pilot.
+**PCs (measured for 2.0.5):** 500 PCs reporting every 30 minutes with 2,000 files each were all accepted, with a median
+answer time of 51 ms, 2.5 % of one CPU core in steady state and memory flat at about 420 MB. The PC database needs
+about 0.85 MB per PC for 2,000 files; plan up to about 9 MB per PC for the 20,000-file maximum. Stored process starts add
+about 1,000–3,000 events per PC per day to the event database. At most 6 reports per minute are accepted from one
+address, so up to about 180 PCs can share one NAT or proxy address at the 30-minute interval.
 
 ## Air-gap and security points
 
@@ -168,17 +170,21 @@ and stored process starts add about 1,000–3,000 events per PC per day. Size th
   - Strict browser security headers apply.
   - PCs report only with the enrollment key and then their own token. The report route accepts 6 requests per minute
     per source IP.
-- **Verified (2026-11-29):**
-  - 391 of 391 automated tests pass, plus 11 of 11 UI tests.
-  - The Release build has 0 warnings.
-  - The executed permission check covers every route, including the new ones, and found no violation.
+- **Verified (2026-11-30, 2.0.5):**
+  - Built with the offline build from the locked package kit; 0 warnings.
+  - 396 of 396 automated tests pass, plus 11 of 11 UI tests.
+  - 65 of 65 black-box API cases pass against the release exe, including the permission matrix, injection,
+    oversized-request and secret-leak checks.
+  - A 4-hour soak at twice the tested scale (4,000 DC events per minute, with slow and failing devices injected)
+    ran with 0 poll overruns, nothing dropped and memory flat at about 420 MB.
+  - A security review of the new write and inbound paths found two bugs (BUG-012, BUG-013); both are fixed in 2.0.5.
 
 ## Feature status
 
-| Status | Count | of which new in 2.0.2–2.0.4 | Meaning |
+| Status | Count | of which new since 2.0.0 | Meaning |
 |---|---|---|---|
-| ✅ Available | **115** | 11 | Works and verified |
-| 🟡 Limited | **11** | 0 | Works, with a stated limitation (2.0.0 backups BAK-01/02 are now Limited because of BUG-011) |
+| ✅ Available | **117** | 11 | Works and verified |
+| 🟡 Limited | **9** | 0 | Works, with a stated limitation |
 | 🧪 Pending pilot | **68** | 8 | Works in the simulator, still to be confirmed on the real devices |
 | ⛔ Not available | **8** | — | Gaps, listed in FEATURES.md table G |
 | **Total features listed** | **202** | 19 | (194 available in some form) |
@@ -193,6 +199,11 @@ Most of the 🧪 items are the device connections themselves:
 
 The installer is also 🧪.
 
-**The release gate is still NO-GO.** A new High bug was found and fixed in the source: backups left out the endpoint
-database (BUG-011). It still needs a new installer build. See [qa/RELEASE_REPORT_2.0.4.md](qa/RELEASE_REPORT_2.0.4.md) for the
-exact conditions.
+**Release status.** 2.0.5 has passed every check that can be run without the production environment. Before
+production, four items remain:
+1. the installer test on Windows Server 2022;
+2. the one-week pilot on real devices, which confirms the 🧪 features and closes BUG-006, the only open bug;
+3. a 24-hour soak;
+4. the checks that need admin rights or a second server.
+
+No code change is known to be needed. See [qa/RELEASE_REPORT_2.0.5.md](qa/RELEASE_REPORT_2.0.5.md).
