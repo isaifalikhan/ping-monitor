@@ -1,7 +1,28 @@
-# HIT SIEM test results (release QA 2.0.0, 2026-11-22; 2.0.5, 2026-11-30)
+# HIT SIEM test results (release QA 2.0.0, 2026-11-22; 2.0.5, 2026-11-30; 2.0.6, 2026-12-01)
 
 Test plan: [TEST_PLAN.md](TEST_PLAN.md) · bugs: [BUGS.md](BUGS.md) · summaries: [RELEASE_REPORT_2.0.5.md](RELEASE_REPORT_2.0.5.md),
 [RELEASE_REPORT.md](RELEASE_REPORT.md) (2.0.0)
+
+## 2.0.6 (2026-12-01)
+
+One new feature, EP-13 (extra folders and drives on PCs; script 1.4.0). Same build PC and setup as 2.0.5 (functional
+instance on port 9444, receivers on 11162/11514, installed service untouched).
+
+| Suite | Result |
+|---|---|
+| `build.ps1 -Offline` (version 2.0.6) | Passed: vitest 11/11, UI offline check, xUnit **399/399**, installer `HIT-SIEM-Setup-2.0.6.exe` (SHA-256 `5df8a92e035b2ea2f595c2602b981e82f6e7720618295095463cfa4b08aaf4e2`; `NetWatch.Service.exe` `61e09ac1fd61a3fd2136d8b77c8b213f90854f761920de5f2c4f02c8641f5296`) |
+| Black-box on the release exe, fresh data folder | 65/66 in 602 s. EP-02 failed: the test PC reported from 127.0.0.1, the address of the instance's own self-check device, so the report was linked to that device (by IP, as designed) and no Workstation was created. Test-only fault: the suite now sends PC reports from the machine's network address (`client.mjs` `localAddress`) |
+| Endpoint cases re-run with the fixed suite (same instance) | 8/8: SEC-03, SEC-05, EP-01…04, EP-06, CLN-02 |
+
+| Case | Result | Evidence |
+|---|---|---|
+| EP-03 (extended) | PASS | quarantine of an extra-folder (*Other*) file refused with 400 "listed only" |
+| EP-06 | PASS | UNC, `..`, wildcard, relative path and 21 folders refused (400); Operator 403; `d:`, ` E:/Projects/ `, empty, `D:\` saved as `D:\`, `E:\Projects`; same list in the report answer and in the kit's `hitsiem-endpoint.json`; *Other* file found by search |
+| EP-07 | PASS | xUnit `Script_lists_only_programs_scripts_and_archives_in_extra_folders`: dry run of the real script listed tool.exe, run.ps1, pack.7z, setup.MSI only; .txt/.jpg, `AppData`, `node_modules` and a junction skipped; `\\server\share` and `C:\Windows` refused in the errors |
+| — | PASS | xUnit: folder validation and normalisation; a newly added folder is a baseline, a removed one is dropped silently, a cut list keeps unreached files |
+
+Not checked: the new settings field was not opened in a browser (TypeScript build and UI tests passed); the script
+has not run by GPO as SYSTEM on a real PC with a D: drive (pilot checklist §E2).
 
 ## 2.0.5 (2026-11-30)
 
