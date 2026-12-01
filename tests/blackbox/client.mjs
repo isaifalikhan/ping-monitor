@@ -2,7 +2,13 @@
 import https from 'node:https';
 
 export class Client {
-  constructor(base) { this.base = base; this.cookie = ''; }
+  // localAddress: send from this local address (connect to the same one: Windows cannot send from a real
+  // address to 127.0.0.1). Used for PC reports, so they do not come from the server's own address.
+  constructor(base, { localAddress } = {}) {
+    this.base = localAddress ? base.replace(/\/\/[^/:]+/, '//' + (localAddress.includes(':') ? `[${localAddress}]` : localAddress)) : base;
+    this.localAddress = localAddress;
+    this.cookie = '';
+  }
   async req(method, path, body, extraHeaders = {}) {
     const url = new URL(path, this.base);
     const isBuf = Buffer.isBuffer(body);
@@ -12,7 +18,7 @@ export class Client {
     if (this.cookie) headers.Cookie = this.cookie;
     for (const k of Object.keys(headers)) if (headers[k] === null) delete headers[k];
     return new Promise((resolve, reject) => {
-      const r = https.request(url, { method, headers, rejectUnauthorized: false, timeout: 120000, agent: false }, res => {
+      const r = https.request(url, { method, headers, rejectUnauthorized: false, timeout: 120000, agent: false, ...(this.localAddress ? { localAddress: this.localAddress } : {}) }, res => {
         const chunks = [];
         res.on('data', c => chunks.push(c));
         res.on('end', () => {

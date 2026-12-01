@@ -46,6 +46,11 @@ const operator = new Client(base);
 const viewer = new Client(base);
 const kiosk = new Client(base);
 const anon = new Client(base);
+// PC reports come from this machine's real address, like a PC on the network: from 127.0.0.1 they would be linked
+// to the server's own self-check device (same IP) instead of creating a Workstation.
+const pcAddress = Object.values((await import('node:os')).networkInterfaces()).flat()
+  .find(a => a && a.family === 'IPv4' && !a.internal)?.address;
+const pc = new Client(base, { localAddress: pcAddress });
 
 function multipart(field, filename, content) {
   const boundary = '----nwqa' + uniq();
@@ -773,7 +778,7 @@ function epReport(extra = {}) {
   };
 }
 async function epPost(headers, body) {
-  return anon.req('POST', '/api/endpoints/report', body ?? epReport(), { 'X-HitSiem-Machine': epMachine, ...headers });
+  return pc.req('POST', '/api/endpoints/report', body ?? epReport(), { 'X-HitSiem-Machine': epMachine, ...headers });
 }
 await test('EP-01', 'Report route refuses missing/wrong key and unknown tokens before reading the body (BUG-013)', async () => {
   eq((await epPost({})).status, 401, 'no key or token');
