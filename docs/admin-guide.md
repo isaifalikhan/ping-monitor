@@ -334,6 +334,17 @@ user folders* (new .exe, .msi, .ps1, .bat, .js, .iso …) and *Hosts file change
 *Endpoints → Files* (name, extension, minimum size, exact SHA-256 — e.g. where a malware hash is). The settings
 (*Endpoints → Deployment*) reach the machines with the next answer to their report, without a new kit.
 
+**Extra folders** (script 1.4.0, empty by default): to see programs outside the user folders, for example on a
+`D:` data drive, enter local folders or drives under *Endpoints → Deployment → Extra folders to list on every PC*,
+one per line (`D:\`, `E:\Projects`; at most 20). Only programs, scripts, disk images and archives are listed there
+(.exe, .msi, .ps1, .bat, .cmd, .vbs, .js, .jar, .reg, .iso, .vhd, .zip, .rar, .7z, .cab …), as folder *Other*.
+Network drives, USB sticks, Windows, Program Files, ProgramData, `AppData`, `node_modules` and junctions are always
+skipped, and a folder that does not exist on a PC is simply named in its collection errors. The walk stops after 10
+minutes per run and shares the per-machine file limit with the user folders, which are listed first. The first list
+from a newly added folder is a baseline; afterwards new programs there raise *Program or script file in user
+folders*. These files can be searched but **never quarantined**. A whole data drive with many files makes each run
+longer: start with one or two folders and check the run time on the machine page.
+
 **Quarantine** (script 1.2, **off by default**): an admin can move a listed file to a protected quarantine folder
 on the PC (`C:\ProgramData\HIT SIEM\Endpoint\Quarantine`, SYSTEM and Administrators only), where it is restorable.
 Turn it on with *Allow file quarantine actions* under *Endpoints → Deployment* — it is off because it turns the

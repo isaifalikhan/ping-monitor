@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.6 (2026-12-01)
+
+**Copy the new `HitSiemInventory.ps1` (1.4.0) to NETLOGON.** No database change; an upgrade keeps all data.
+
+- **Extra folders and drives on PCs (EP-13).** Under *Endpoints → Deployment → Extra folders to list on every PC*,
+  admins can add up to 20 local folders or drives (`D:\`, `E:\Projects`). The script lists the programs, scripts,
+  disk images and archives there (.exe, .msi, .ps1, .bat, .js, .iso, .zip, .rar, .7z …) as folder *Other*. It skips
+  network drives, USB sticks, Windows, Program Files, ProgramData, `AppData`, `node_modules` and junctions, and
+  stops after 10 minutes per run. A newly added folder raises no alerts on its first list. These files can be
+  searched but never quarantined. Empty by default, so nothing changes until an admin adds a folder.
+
 ## 2.0.5 (2026-11-30)
 
 Fixes from the 2.0.4 release QA. **Copy the new `HitSiemInventory.ps1` (1.3.0) to NETLOGON.**

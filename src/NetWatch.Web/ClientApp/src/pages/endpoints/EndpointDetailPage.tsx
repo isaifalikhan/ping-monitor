@@ -702,7 +702,7 @@ function Files({ id, count, truncated, canAdmin }: { id: number; count: number |
             header: '',
             width: 120,
             render: (f: EndpointFile) =>
-              f.folder === 'System' ? null : pendingPaths.has(f.path.toLowerCase()) ? (
+              f.folder === 'System' || f.folder === 'Other' ? null : pendingPaths.has(f.path.toLowerCase()) ? (
                 <span className="badge s-warning">queued</span>
               ) : (
                 <button className="btn small" onClick={() => setConfirmFile(f)} title="Move this file to quarantine on the PC at its next check-in">
@@ -723,7 +723,7 @@ function Files({ id, count, truncated, canAdmin }: { id: number; count: number |
         <input type="search" placeholder="Filter by name or path…" value={term} onChange={(e) => setTerm(e.target.value)} style={{ minWidth: 300 }} />
         <select value={folder} onChange={(e) => setFolder(e.target.value)}>
           <option value="">All folders</option>
-          {['Desktop', 'Downloads', 'Documents', 'Startup', 'System'].map((f) => (
+          {['Desktop', 'Downloads', 'Documents', 'Startup', 'Other', 'System'].map((f) => (
             <option key={f} value={f}>
               {f}
             </option>
@@ -738,7 +738,7 @@ function Files({ id, count, truncated, canAdmin }: { id: number; count: number |
         </span>
       </div>
       <p className="muted" style={{ marginTop: 0 }}>
-        Every user's Desktop, Downloads and Documents (also in OneDrive), the Startup folders and the hosts file, as of the last inventory. Names, sizes, dates and hashes only: file contents stay on the PC.
+        Every user's Desktop, Downloads and Documents (also in OneDrive), the Startup folders, the hosts file and the programs, scripts and archives in the extra folders (“Other”, listed only), as of the last inventory. Names, sizes, dates and hashes only: file contents stay on the PC.
       </p>
       <ErrorBox error={q.error} />
       <div className="card">

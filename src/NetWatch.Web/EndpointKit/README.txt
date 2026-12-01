@@ -19,6 +19,12 @@ and the hosts file (names, sizes, dates, SHA-256 hashes; file contents never lea
 cached in %ProgramData%\HIT SIEM\Endpoint (SYSTEM and Administrators only). Turn it off or change the
 limits under Endpoints -> Deployment; machines apply settings from their next report.
 
+Extra folders (script 1.4.0, empty by default): local folders or drives added under Endpoints ->
+Deployment (for example D:\ or E:\Projects) are also searched, but only for programs, scripts, disk
+images and archives (.exe, .msi, .ps1, .bat, .js, .iso, .zip, .rar, .7z ...). Network drives, USB
+sticks, Windows, Program Files, ProgramData, AppData, node_modules and junctions are always skipped.
+These files are listed only; the script never quarantines them.
+
 Quarantine (off by default): when an admin turns on "Allow file quarantine actions" in HIT SIEM, the
 script can move a listed file to a protected quarantine folder on the PC
 (%ProgramData%\HIT SIEM\Endpoint\Quarantine, SYSTEM and Administrators only) at the next run. The script

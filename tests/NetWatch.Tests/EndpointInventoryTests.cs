@@ -403,6 +403,62 @@ public sealed class EndpointInventoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Extra_folders_are_normalised_and_only_local_paths_are_accepted()
+    {
+        var s = new EndpointSettings { ExtraFileFolders = ["d:", " E:/Projects/ ", "", "D:\\", "\"F:\\Data\\\""] };
+        Assert.Null(s.ValidateExtraFileFolders());
+        s.Normalise();
+        Assert.Equal([@"D:\", @"E:\Projects", @"F:\Data"], s.ExtraFileFolders);
+
+        foreach (var bad in new[] { @"\\server\share", @"D:\..\Windows", @"E:\*.exe", "Projects", @"C:\a:b", @"D:\.\x" })
+        {
+            Assert.NotNull(new EndpointSettings { ExtraFileFolders = [bad] }.ValidateExtraFileFolders());
+        }
+
+        Assert.NotNull(new EndpointSettings { ExtraFileFolders = Enumerable.Range(0, 21).Select(i => $@"D:\f{i}").ToList() }.ValidateExtraFileFolders());
+
+        // Settings saved before 2.0.6 have no list at all.
+        var old = new EndpointSettings { ExtraFileFolders = null! };
+        Assert.Null(old.ValidateExtraFileFolders());
+        old.Normalise();
+        Assert.Empty(old.ExtraFileFolders);
+    }
+
+    [Fact]
+    public void A_newly_added_extra_folder_is_a_baseline_and_a_removed_one_is_dropped_silently()
+    {
+        static EpFile Other(string root, string path, int day = 0) => new()
+        {
+            Path = path, User = root, Folder = EndpointSettings.OtherFolder, Size = 10, ModifiedUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(day),
+        };
+
+        var user = F(@"C:\Users\u1\Downloads\a.txt");
+        var stored = new[] { user, Other(@"D:\", @"D:\Tools\old.exe"), Other(@"D:\", @"D:\Tools\gone.exe"), Other(@"F:\", @"F:\x.exe") }
+            .ToDictionary(f => f.Path!, Row, StringComparer.OrdinalIgnoreCase);
+        var current = new List<EpFile>
+        {
+            user,
+            Other(@"D:\", @"D:\Tools\old.exe"),
+            Other(@"D:\", @"D:\Tools\new.exe"),            // new in a folder that was already listed → reported
+            Other(@"E:\Projects", @"E:\Projects\a.exe"),    // folder just added in the settings → baseline, not reported
+            Other(@"E:\Projects", @"E:\Projects\b.zip"),
+        };                                                 // F:\ removed from the settings → dropped, not reported
+
+        var (delta, changes) = EndpointDiff.Files(stored, current, baseline: false);
+        var items = changes.Select(c => (c.Kind, c.Item)).ToList();
+        Assert.Contains((ChangeKinds.ExecutableAdded, @"D:\Tools\new.exe"), items);
+        Assert.Contains((ChangeKinds.FileDeleted, @"D:\Tools\gone.exe"), items);
+        Assert.DoesNotContain(changes, c => c.Item.StartsWith(@"E:\", StringComparison.Ordinal) || c.Item.StartsWith(@"F:\", StringComparison.Ordinal));
+        Assert.Equal(3, delta.Upserts.Count);
+        Assert.Equal([@"D:\Tools\gone.exe", @"F:\x.exe"], delta.Removed.Order().ToList());
+
+        // A cut list (time or file limit) keeps the extra-folder files it did not reach instead of deleting them.
+        var (cut, cutChanges) = EndpointDiff.Files(stored, [user], baseline: false, truncated: true);
+        Assert.Empty(cut.Removed);
+        Assert.Empty(cutChanges);
+    }
+
+    [Fact]
     public async Task File_lists_are_stored_searched_and_compared_between_reports()
     {
         var first = Report(9, 0);
@@ -780,6 +836,64 @@ public sealed class EndpointInventoryTests : IAsyncLifetime
         Assert.StartsWith("True|Moved to", lines[2]);                                         // a normal user file still works
         Assert.True(File.Exists(Path.Combine(outside, "system.dll")), "the file behind the junction must not move");
         Assert.False(File.Exists(Path.Combine(bobDownloads, "tool.exe")));
+    }
+
+    [Fact]
+    public void Script_lists_only_programs_scripts_and_archives_in_extra_folders()
+    {
+        // A dry run of the real script (no sending) with one extra folder, a network path and C:\Windows.
+        var root = Path.Combine(_root, "extra", "root");
+        var elsewhere = Path.Combine(_root, "extra", "elsewhere");
+        foreach (var d in new[] { "sub\\deep", "AppData", "node_modules\\x", "Projects" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, d));
+        }
+
+        Directory.CreateDirectory(elsewhere);
+        foreach (var f in new[] { "tool.exe", "notes.txt", "sub\\run.ps1", "sub\\deep\\pack.7z", "AppData\\hidden.exe", "node_modules\\x\\a.js", "Projects\\photo.jpg", "Projects\\setup.MSI" })
+        {
+            File.WriteAllText(Path.Combine(root, f), "x");
+        }
+
+        File.WriteAllText(Path.Combine(elsewhere, "behind-link.exe"), "x");
+        MakeJunction(Path.Combine(root, "link"), elsewhere);
+        try
+        {
+            var script = Path.Combine(_root, "HitSiemInventory.ps1");
+            File.WriteAllBytes(script, EndpointKit.Script());
+            var config = Path.Combine(_root, "extra", "cfg.json");
+            File.WriteAllText(config, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                server = "https://127.0.0.1:1", thumbprint = "", enrollmentKey = "x", collectFiles = true, maxFiles = 200000, hashMaxMb = 1,
+                collectCommandLines = false, collectConnections = false, extraFolders = new[] { root, @"\\server\share", @"C:\Windows" },
+            }));
+            var output = Path.Combine(_root, "extra", "out.json");
+            var key = $@"HKCU:\Software\HitSiemTest-{Guid.NewGuid():N}";
+            var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -ConfigPath \"{config}\" -NoDelay -DryRun -OutFile \"{output}\" -StateKey \"{key}\" -CachePath \"{Path.Combine(_root, "extra", "cache.json")}\"")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            };
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            var log = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+            Assert.True(p.WaitForExit(180_000), "script timed out");
+            Assert.True(File.Exists(output), log);
+
+            var report = System.Text.Json.JsonSerializer.Deserialize<EndpointReport>(File.ReadAllText(output), EndpointStore.Json)!;
+            Assert.Equal("1.4.0", report.ScriptVersion);
+            var other = report.Files.Where(f => f.Folder == EndpointSettings.OtherFolder).Select(f => Path.GetRelativePath(root, f.Path!)).Order().ToList();
+            Assert.Equal(["Projects\\setup.MSI", "sub\\deep\\pack.7z", "sub\\run.ps1", "tool.exe"], other);
+            Assert.All(report.Files.Where(f => f.Folder == EndpointSettings.OtherFolder), f => Assert.Equal(root, f.User));
+            Assert.Contains(report.Errors, e => e.Key.Contains(@"\\server\share", StringComparison.Ordinal) && e.Value.Contains("local fixed disk", StringComparison.Ordinal));
+            Assert.Contains(report.Errors, e => e.Key.Contains(@"C:\Windows", StringComparison.Ordinal) && e.Value.Contains("not listed", StringComparison.Ordinal));
+            Assert.True(report.FilesCollected);
+        }
+        finally
+        {
+            RemoveJunction(Path.Combine(root, "link"));
+        }
     }
 
     private static void RemoveJunction(string link)

@@ -64,7 +64,7 @@ fails, and bring out a **diagnostic bundle** (*Settings → Pilot tools*) for ev
 
 ## E2. Endpoints — Windows PCs (2.0.2+)
 
-- [ ] *Endpoints → Deployment*: download the kit; copy `HitSiemInventory.ps1` (1.3.0) and `hitsiem-endpoint.json`
+- [ ] *Endpoints → Deployment*: download the kit; copy `HitSiemInventory.ps1` (1.4.0) and `hitsiem-endpoint.json`
   to NETLOGON; GPO scheduled task on a **test OU** (Windows 10 and 11, PowerShell 5.1) as described in the kit
 - [ ] Each test PC reports within 30 minutes; becomes a *Workstation* device; tabs (processes, services, software,
   updates, network, users, USB, startup) match the PC (EP-01, EP-03)
@@ -73,6 +73,11 @@ fails, and bring out a **diagnostic bundle** (*Settings → Pilot tools*) for ev
 - [ ] File list covers Desktop, Downloads, Documents (and OneDrive) of each user; copy a `.exe` into Downloads →
   *Program or script file in user folders*; edit the hosts file → *Hosts file changed* (EP-09, EP-10)
 - [ ] File search by name and by SHA-256 finds the file on the right PC (EP-11)
+- [ ] **Extra folders** (EP-13): add `D:\` (or another local data folder) under *Extra folders to list on every PC*;
+  after the next run its `.exe`, `.ps1` and `.zip` files show as folder *Other* and no alert is raised for them;
+  then copy a new `.exe` there → *Program or script file in user folders*; a `.docx` there is not listed; a mapped
+  network drive entered as a folder is refused in the machine's collection errors; there is no *Quarantine* button
+  on these files; note the run time on the machine page before and after
 - [ ] WEF subscription from the kit: an encoded PowerShell command, an EICAR test file and a new service each
   arrive and alert (EP-07)
 - [ ] **Quarantine** (EP-12): turn on *Allow file quarantine actions*; quarantine the test `.exe`; at the next

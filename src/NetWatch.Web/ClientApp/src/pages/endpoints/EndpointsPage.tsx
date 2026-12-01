@@ -310,7 +310,7 @@ function FilesTab() {
         <input placeholder="SHA-256 (exact)" value={sha} onChange={(e) => setSha(e.target.value)} style={{ width: 260 }} className="mono" />
         <select value={folder} onChange={(e) => setFolder(e.target.value)}>
           <option value="">All folders</option>
-          {['Desktop', 'Downloads', 'Documents', 'Startup', 'System'].map((f) => (
+          {['Desktop', 'Downloads', 'Documents', 'Startup', 'Other', 'System'].map((f) => (
             <option key={f} value={f}>
               {f}
             </option>
@@ -565,6 +565,20 @@ function DeploymentTab() {
               </label>
               <label className="check" title="Lets admins quarantine a file on a PC. This sends commands to the machines; each action is confirmed and logged.">
                 <input type="checkbox" checked={form.allowRemediation} onChange={(e) => set('allowRemediation', e.target.checked)} /> Allow file quarantine actions (sends commands to PCs — off = inventory only)
+              </label>
+              <label className="field" style={{ gridColumn: '1 / -1' }}>
+                <span>Extra folders to list on every PC (one per line)</span>
+                <textarea
+                  className="mono"
+                  rows={3}
+                  placeholder={'D:\\\nE:\\Projects'}
+                  value={(form.extraFileFolders ?? []).join('\n')}
+                  onChange={(e) => set('extraFileFolders', e.target.value.split('\n'))}
+                />
+                <span className="hint">
+                  Local drives or folders, e.g. <span className="mono">D:\</span> or <span className="mono">E:\Projects</span> (at most 20; no network paths). Only programs, scripts, disk images and archives (.exe, .msi, .ps1, .bat, .js, .iso, .zip, .rar, .7z …) are listed there, never Windows, Program Files,
+                  ProgramData, AppData or node_modules. Listed only: these files cannot be quarantined. A newly added folder raises no alerts on its first list. Needs script 1.4.0.
+                </span>
               </label>
               <NumberField label="Files per machine (max.)" hint="the list stops there" min={1000} max={200000} value={form.maxFilesPerMachine} onChange={(v) => set('maxFilesPerMachine', v)} />
               <NumberField label="Hash files up to (MB)" hint="0 = no hashes" min={0} max={4096} value={form.hashMaxMb} onChange={(v) => set('hashMaxMb', v)} />

@@ -1250,6 +1250,7 @@ export interface EndpointSettings {
   collectFiles: boolean;
   maxFilesPerMachine: number;
   hashMaxMb: number;
+  extraFileFolders: string[];
   allowRemediation: boolean;
 }
 

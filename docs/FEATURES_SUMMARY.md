@@ -1,6 +1,6 @@
-# HIT SIEM 2.0.5 — Feature summary for management
+# HIT SIEM 2.0.6 — Feature summary for management
 
-*Revised 2026-11-30 for 2.0.5 (fixes BUG-011, BUG-012, BUG-013); 19 features were added since 2.0.0. These were checked with the automated tests and on a
+*Revised 2026-12-01 for 2.0.6 (extra folders on PCs; 2.0.5 fixed BUG-011, BUG-012, BUG-013); 20 features were added since 2.0.0. These were checked with the automated tests and on a
 running instance in simulator mode. The 2.0.0 features are as compiled on 2026-11-22. Full details:
 [FEATURES.md](FEATURES.md) · spreadsheet: [FEATURES.csv](FEATURES.csv) · release status:
 [qa/RELEASE_REPORT_2.0.5.md](qa/RELEASE_REPORT_2.0.5.md).*
@@ -71,7 +71,7 @@ the monitored systems and no internet access, and it brings no external software
 - Health: replication per partner, AD services, clock difference to the PDC, and LDAP/Kerberos/DNS port checks.
 - A searchable event viewer (up to 1 year) with saved searches, a lockout tracker and a group-change log.
 
-**Windows PCs (new in 2.0.2–2.0.4)**
+**Windows PCs (new in 2.0.2–2.0.6)**
 - A Group Policy task runs a script on each PC every 30 minutes and reports its inventory. Nothing is installed on
   the PCs. The inventory covers:
   - hardware and OS
@@ -84,6 +84,8 @@ the monitored systems and no internet access, and it brings no external software
 - Change history per PC, and a search across all PCs for software, processes and files.
 - The files in each user’s Desktop, Downloads and Documents are listed with their SHA-256 hashes; file contents are
   never read. New programs or scripts, and a changed hosts file, raise alerts.
+- **New in 2.0.6:** an admin can add more folders or drives, such as D:, where the programs, scripts and archives on
+  every PC are listed too. These files can be searched but never quarantined.
 - Optional Windows Event Forwarding for live PC events: malware, suspicious command lines, a new local admin, USB
   storage, new services and log clearing.
 - 18 built-in rules for PCs.
@@ -185,9 +187,9 @@ address, so up to about 180 PCs can share one NAT or proxy address at the 30-min
 |---|---|---|---|
 | ✅ Available | **117** | 11 | Works and verified |
 | 🟡 Limited | **9** | 0 | Works, with a stated limitation |
-| 🧪 Pending pilot | **68** | 8 | Works in the simulator, still to be confirmed on the real devices |
+| 🧪 Pending pilot | **69** | 9 | Works in the simulator, still to be confirmed on the real devices |
 | ⛔ Not available | **8** | — | Gaps, listed in FEATURES.md table G |
-| **Total features listed** | **202** | 19 | (194 available in some form) |
+| **Total features listed** | **203** | 20 | (195 available in some form) |
 
 Most of the 🧪 items are the device connections themselves:
 - SNMP per vendor
@@ -199,7 +201,7 @@ Most of the 🧪 items are the device connections themselves:
 
 The installer is also 🧪.
 
-**Release status.** 2.0.5 has passed every check that can be run without the production environment. Before
+**Release status.** 2.0.6 has passed every check that can be run without the production environment. Before
 production, four items remain:
 1. the installer test on Windows Server 2022;
 2. the one-week pilot on real devices, which confirms the 🧪 features and closes BUG-006, the only open bug;

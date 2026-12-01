@@ -276,10 +276,18 @@ public static partial class EndpointDiff
     /// new files (executables separately), deleted and modified files (size or date changed, or a different hash);
     /// a file that only got its hash now is updated silently. <paramref name="baseline"/> (first list from this
     /// machine) records no changes. Each kind is capped, with one summary row for the rest.
+    /// Extra folders (folder "Other", the configured root in "user") have their own baseline: the first list from a
+    /// newly added root records no changes, and a root that is no longer listed (removed from the settings) is
+    /// dropped silently, so changing the setting raises no alert on every PC. When the list was cut
+    /// (<paramref name="truncated"/>), extra-folder files that were not reached are kept, not reported as deleted.
     /// </summary>
     public static (FileDelta Delta, List<(string Kind, string Item, string? Detail)> Changes) Files(
-        IReadOnlyDictionary<string, EndpointFileRow> stored, IReadOnlyList<EpFile> current, bool baseline)
+        IReadOnlyDictionary<string, EndpointFileRow> stored, IReadOnlyList<EpFile> current, bool baseline, bool truncated = false)
     {
+        const string other = Core.Configuration.EndpointSettings.OtherFolder;
+        static bool IsOther(string? folder) => string.Equals(folder, other, StringComparison.OrdinalIgnoreCase);
+        var storedRoots = stored.Values.Where(f => IsOther(f.Folder)).Select(f => f.User ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var currentRoots = current.Where(f => IsOther(f.Folder)).Select(f => f.User ?? string.Empty).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var upserts = new List<EpFile>();
         var created = new List<EpFile>();
         var executables = new List<EpFile>();
@@ -296,7 +304,11 @@ public static partial class EndpointDiff
             if (!stored.TryGetValue(f.Path, out var old))
             {
                 upserts.Add(f);
-                (ExecutableExtensions.Contains(EndpointStore.Extension(f.Path)) ? executables : created).Add(f);
+                if (!IsOther(f.Folder) || storedRoots.Contains(f.User ?? string.Empty))
+                {
+                    (ExecutableExtensions.Contains(EndpointStore.Extension(f.Path)) ? executables : created).Add(f);
+                }
+
                 continue;
             }
 
@@ -314,7 +326,7 @@ public static partial class EndpointDiff
             }
         }
 
-        var removed = stored.Keys.Where(p => !seen.Contains(p)).ToList();
+        var removed = stored.Keys.Where(p => !seen.Contains(p) && !(truncated && IsOther(stored[p].Folder))).ToList();
         var delta = new FileDelta(upserts, removed, seen.Count);
         var changes = new List<(string, string, string?)>();
         if (baseline)
@@ -322,10 +334,12 @@ public static partial class EndpointDiff
             return (delta, changes);
         }
 
+        var reportedRemoved = removed.Where(p => !IsOther(stored[p].Folder) || currentRoots.Contains(stored[p].User ?? string.Empty)).ToList();
+
         AddCapped(changes, ChangeKinds.ExecutableAdded, executables.Select(f => (f.Path!, FileDetail(f))));
         AddCapped(changes, ChangeKinds.FileCreated, created.Select(f => (f.Path!, FileDetail(f))));
         AddCapped(changes, ChangeKinds.FileModified, modified.Select(m => (m.File.Path!, $"{Size(m.Old.Size)} → {Size(m.File.Size)}" + (m.File.Sha256 is { } h ? $" · SHA-256 {h[..12]}…" : string.Empty))));
-        AddCapped(changes, ChangeKinds.FileDeleted, removed.Select(p => (p, FileDetail(stored[p]))));
+        AddCapped(changes, ChangeKinds.FileDeleted, reportedRemoved.Select(p => (p, FileDetail(stored[p]))));
         if (hostsChanged)
         {
             changes.Add((ChangeKinds.HostsModified, current.First(f => f.Folder == "System" && f.Path!.EndsWith(@"\etc\hosts", StringComparison.OrdinalIgnoreCase)).Path!, "the hosts file redirects names before DNS"));

@@ -100,6 +100,7 @@ public static class EndpointEndpoints
         collectFiles = s.CollectFiles,
         maxFiles = s.MaxFilesPerMachine,
         hashMaxMb = s.HashMaxMb,
+        extraFolders = s.ExtraFileFolders,
     };
 
     private static async Task<IResult> ReportAsync(HttpContext http, EndpointIngestService ingest, SettingsService settings, CancellationToken ct)
@@ -401,6 +402,12 @@ public static class EndpointEndpoints
             return HttpExtensions.Error("System files cannot be quarantined.");
         }
 
+        // Extra folders (D:\ …) are listed only; the script refuses them as well (it only touches the user folders).
+        if (string.Equals(file.Folder, EndpointSettings.OtherFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            return HttpExtensions.Error("Files from the extra folders are listed only and cannot be quarantined. Remove or move the file on the PC.");
+        }
+
         var actionId = await store.QueueActionAsync(id, "quarantine", file.Path, http.User.Username() ?? "admin", DateTime.UtcNow);
         await audit.WriteAsync(http.Actor(), "EndpointQuarantineQueued", "Endpoint", id.Inv(), $"{row.Name}: {file.Path}");
         return Results.Ok(new { id = actionId, message = "Quarantine queued. The machine applies it at its next check-in." });
@@ -444,6 +451,7 @@ public static class EndpointKit
                 collectFiles = settings.CollectFiles,
                 maxFiles = settings.MaxFilesPerMachine,
                 hashMaxMb = settings.HashMaxMb,
+                extraFolders = settings.ExtraFileFolders,
             }, new JsonSerializerOptions { WriteIndented = true });
             Add(zip, "hitsiem-endpoint.json", config);
             Add(zip, "HitSiem-Endpoints-Subscription.xml", Encoding.UTF8.GetBytes(SubscriptionXml()));

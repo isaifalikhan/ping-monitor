@@ -758,13 +758,15 @@ const epMachine = 'qa-machine-' + RUN;
 const epName = ('QA-PC-' + RUN).toUpperCase();
 const epUser = 'qauser';
 const epFile = `C:\\Users\\${epUser}\\Downloads\\qa-tool-${RUN}.exe`;
+const epOtherFile = `D:\\Tools\\qa-other-${RUN}.exe`;
 function epReport(extra = {}) {
   return {
-    schema: 1, scriptVersion: '1.3.0', collectedUtc: new Date().toISOString(),
+    schema: 1, scriptVersion: '1.4.0', collectedUtc: new Date().toISOString(),
     system: { computerName: epName, domain: 'qa.local', partOfDomain: true, manufacturer: 'QA', model: 'QA-1' },
     filesCollected: true,
     files: [
       { path: epFile, user: epUser, folder: 'Downloads', size: 1234, modifiedUtc: new Date().toISOString(), createdUtc: new Date().toISOString(), sha256: 'a'.repeat(64) },
+      { path: epOtherFile, user: 'D:\\', folder: 'Other', size: 4321, modifiedUtc: new Date().toISOString(), sha256: 'c'.repeat(64) },
       { path: 'C:\\Windows\\System32\\drivers\\etc\\hosts', user: 'System', folder: 'System', size: 824, modifiedUtc: new Date().toISOString(), sha256: 'b'.repeat(64) },
     ],
     ...extra,
@@ -812,7 +814,10 @@ await test('EP-03', 'Quarantine: off by default, only listed non-system files, c
     eq((await viewer.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile })).status, 403, 'viewer');
     eq((await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: 'C:\\Windows\\System32\\kernel32.dll' })).status, 400, 'unlisted file');
     eq((await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: 'C:\\Windows\\System32\\drivers\\etc\\hosts' })).status, 400, 'system file');
-    const q1 = await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile });
+    const other = await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epOtherFile });
+    eq(other.status, 400, 'extra-folder file');
+    ok(/listed only/i.test(other.text), 'extra-folder message: ' + other.text.slice(0, 200));
+    const q1 =await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile });
     eq(q1.status, 200, 'queue');
     eq((await admin.post(`/api/endpoints/${state.epId}/actions/${q1.json.id}/cancel`, {})).status < 300, true, 'cancel pending');
     const q2 = (await admin.post(`/api/endpoints/${state.epId}/quarantine`, { path: epFile })).json;
@@ -827,6 +832,7 @@ await test('EP-03', 'Quarantine: off by default, only listed non-system files, c
     await sleep(62000);
     const a2 = await epPost({ 'X-HitSiem-Token': state.epToken }, epReport({ actionResults: [{ id: q2.id, ok: true, message: 'Moved to C:\\ProgramData\\HIT SIEM\\Quarantine\\x.exe', utc: new Date().toISOString() }] }));
     eq(a2.status, 200, 'report with result');
+    state.epLastReport = Date.now();
     const actions = (await admin.get(`/api/endpoints/${state.epId}/actions`)).json;
     const done = (Array.isArray(actions) ? actions : actions.items).find(a => a.id === q2.id);
     ok(done && /done|ok|succeeded/i.test(String(done.status)) , 'result not recorded: ' + JSON.stringify(done));
@@ -837,7 +843,7 @@ await test('EP-03', 'Quarantine: off by default, only listed non-system files, c
     await admin.put('/api/settings/endpoints', { ...settings, allowRemediation: false });
   }
 });
-await test('EP-04', 'Deployment kit: zip with script 1.3, configuration with key and pinned certificate, WEF subscription', async () => {
+await test('EP-04', 'Deployment kit: zip with script 1.4, configuration with key and pinned certificate, WEF subscription', async () => {
   eq((await viewer.get('/api/endpoints/kit')).status, 403, 'viewer kit');
   const r = await admin.get('/api/endpoints/kit');
   eq(r.status, 200, 'kit');
@@ -846,11 +852,41 @@ await test('EP-04', 'Deployment kit: zip with script 1.3, configuration with key
   const script = names.find(n => /HitSiemInventory\.ps1$/i.test(n));
   const config = names.find(n => /hitsiem-endpoint\.json$/i.test(n));
   ok(script && config, 'kit content ' + names.join(','));
-  ok(files[script].toString('utf8').includes("$ScriptVersion = '1.3.0'"), 'script is not 1.3.0');
+  ok(files[script].toString('utf8').includes("$ScriptVersion = '1.4.0'"), 'script is not 1.4.0');
   const cfg = JSON.parse(files[config].toString('utf8').replace(/^\uFEFF/, ''));
   ok(cfg.server && cfg.enrollmentKey && (cfg.thumbprint ?? cfg.certificateThumbprint), 'config ' + Object.keys(cfg).join(','));
   ok(names.some(n => /subscription|\.xml$/i.test(n)), 'no WEF subscription in ' + names.join(','));
   return names.join(', ');
+});
+await test('EP-06', 'Extra folders: validated, normalised, sent to the script and in the kit; their files searchable', async () => {
+  ok(state.epId, 'needs EP-02');
+  const settings = (await admin.get('/api/settings')).json.endpoints;
+  eq(JSON.stringify(settings.extraFileFolders ?? []), '[]', 'empty by default');
+  const want = JSON.stringify(['D:\\', 'E:\\Projects']);
+  try {
+    for (const bad of ['\\\\server\\share', 'D:\\..\\Windows', 'E:\\*.exe', 'Projects']) {
+      eq((await admin.put('/api/settings/endpoints', { ...settings, extraFileFolders: [bad] })).status, 400, 'refused: ' + bad);
+    }
+    eq((await admin.put('/api/settings/endpoints', { ...settings, extraFileFolders: Array.from({ length: 21 }, (_, i) => 'D:\\f' + i) })).status, 400, '21 folders');
+    eq((await operator.put('/api/settings/endpoints', { ...settings, extraFileFolders: ['D:\\'] })).status, 403, 'operator');
+    const saved = await admin.put('/api/settings/endpoints', { ...settings, extraFileFolders: ['d:', ' E:/Projects/ ', '', 'D:\\'] });
+    eq(saved.status, 200, 'save ' + saved.text.slice(0, 200));
+    eq(JSON.stringify(saved.json.extraFileFolders), want, 'normalised');
+    // Reports are accepted once a minute per machine.
+    await sleep(Math.max(0, 62000 - (Date.now() - (state.epLastReport ?? state.epEnrolledAt))));
+    const a = await epPost({ 'X-HitSiem-Token': state.epToken });
+    eq(a.status, 200, 'report ' + a.text.slice(0, 200));
+    state.epLastReport = Date.now();
+    eq(JSON.stringify(a.json.settings?.extraFolders), want, 'settings in the answer');
+    const files = unzip((await admin.get('/api/endpoints/kit')).body);
+    const cfg = JSON.parse(files[Object.keys(files).find(n => /hitsiem-endpoint\.json$/i.test(n))].toString('utf8').replace(/^\uFEFF/, ''));
+    eq(JSON.stringify(cfg.extraFolders), want, 'kit config');
+    const hit = (await viewer.get('/api/endpoints/files?folder=Other&q=qa-other-' + RUN)).json;
+    eq((Array.isArray(hit) ? hit : hit.items).length, 1, 'Other file searchable');
+    return `refused UNC, .., wildcard, relative path, 21 folders, operator; saved ${saved.json.extraFileFolders.join(' ; ')}`;
+  } finally {
+    await admin.put('/api/settings/endpoints', { ...settings, extraFileFolders: [] });
+  }
 });
 await test('ALR-07', 'Built-in rules: 79 in total, 18 for endpoints', async () => {
   const rules = (await admin.get('/api/rules')).json;

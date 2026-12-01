@@ -56,7 +56,9 @@ public static class AdminEndpoints
         admin.MapPut("/settings/vmware", (VmwareSettings s, HttpContext h, SettingsService svc, AuditWriter a, CancellationToken ct) =>
             SaveAsync(VmwareSettings.Key, s, x => x.Normalise(), h, svc, a, ct));
         admin.MapPut("/settings/endpoints", (EndpointSettings s, HttpContext h, SettingsService svc, AuditWriter a, CancellationToken ct) =>
-            SaveAsync(EndpointSettings.Key, s, x => x.Normalise(), h, svc, a, ct));
+            s.ValidateExtraFileFolders() is { } folderError
+                ? Task.FromResult(HttpExtensions.Error(folderError))
+                : SaveAsync(EndpointSettings.Key, s, x => x.Normalise(), h, svc, a, ct));
         admin.MapPut("/settings/ldap", SaveLdapAsync);
         admin.MapPost("/settings/ldap/test", TestLdapAsync);
 

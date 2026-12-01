@@ -377,6 +377,18 @@ public sealed class EndpointSettings
     /// <summary>Files up to this size get a SHA-256 hash (each file is hashed once, then again only when it changes).</summary>
     public int HashMaxMb { get; set; } = 100;
 
+    /// <summary>
+    /// More local folders or drives to list on every PC (D:\, E:\Projects). Only programs, scripts, disk images and
+    /// archives are listed there, never in Windows, Program Files or ProgramData. Their files are stored with folder
+    /// <see cref="OtherFolder"/> and can never be quarantined.
+    /// </summary>
+    public List<string> ExtraFileFolders { get; set; } = [];
+
+    /// <summary>The folder name stored for files found in <see cref="ExtraFileFolders"/>.</summary>
+    public const string OtherFolder = "Other";
+
+    public const int MaxExtraFileFolders = 20;
+
     /// <summary>Create a Workstation device for a reporting machine that is not in the inventory yet.</summary>
     public bool AutoCreateDevices { get; set; } = true;
 
@@ -410,6 +422,53 @@ public sealed class EndpointSettings
         StaleHours = Math.Clamp(StaleHours, 1, 24 * 30);
         MaxForwardedPerCycle = Math.Clamp(MaxForwardedPerCycle, 100, 50000);
         ChangeRetentionDays = Math.Clamp(ChangeRetentionDays, 7, 3650);
+        ExtraFileFolders = (ExtraFileFolders ?? [])
+            .Select(NormaliseFolder)
+            .Where(f => f.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Why the extra folder list cannot be saved, or null when it is valid.</summary>
+    public string? ValidateExtraFileFolders()
+    {
+        if ((ExtraFileFolders ?? []).Count > MaxExtraFileFolders)
+        {
+            return $"At most {MaxExtraFileFolders} extra folders.";
+        }
+
+        foreach (var raw in ExtraFileFolders ?? [])
+        {
+            var f = NormaliseFolder(raw);
+            if (f.Length == 0)
+            {
+                continue;
+            }
+
+            if (f.Length > 240 || !System.Text.RegularExpressions.Regex.IsMatch(f, @"^[A-Za-z]:\\") || f.IndexOfAny(['*', '?', '"', '<', '>', '|']) >= 0 || f.IndexOf(':', 2) >= 0
+                || f.Split('\\').Any(p => p is ".." or "."))
+            {
+                return $"\"{raw}\" is not a local folder. Use a drive or a folder on the PC, e.g. D:\\ or E:\\Projects (no network paths, wildcards or ..).";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>"d:" → "D:\", "D:\Data\" → "D:\Data"; trims spaces and quotes.</summary>
+    public static string NormaliseFolder(string? folder)
+    {
+        var f = (folder ?? string.Empty).Trim().Trim('"').Trim().Replace('/', '\\');
+        if (f.Length >= 2 && char.IsAsciiLetter(f[0]) && f[1] == ':')
+        {
+            f = char.ToUpperInvariant(f[0]) + f[1..];
+            if (f.Length == 2)
+            {
+                f += "\\";
+            }
+        }
+
+        return f.Length > 3 ? f.TrimEnd('\\') : f;
     }
 }
 

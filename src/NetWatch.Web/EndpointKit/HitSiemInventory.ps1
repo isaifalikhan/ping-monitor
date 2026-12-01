@@ -50,7 +50,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$ScriptVersion = '1.3.0'
+$ScriptVersion = '1.4.0'
 $started = Get-Date
 
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'hitsiem-endpoint.json' }
@@ -60,6 +60,8 @@ $collectConnections = $true
 $collectFiles = $true
 $maxFiles = 20000
 $hashMaxMb = 100
+$extraFolders = @()
+if ($null -ne $config.extraFolders) { $extraFolders = @($config.extraFolders | ForEach-Object { [string]$_ }) }
 if ($null -ne $config.collectCommandLines) { $collectCommandLines = [bool]$config.collectCommandLines }
 if ($null -ne $config.collectConnections) { $collectConnections = [bool]$config.collectConnections }
 if ($null -ne $config.collectFiles) { $collectFiles = [bool]$config.collectFiles }
@@ -74,6 +76,7 @@ try {
     if ($null -ne $saved.collectFiles) { $collectFiles = [bool]$saved.collectFiles }
     if ($saved.maxFiles) { $maxFiles = [int]$saved.maxFiles }
     if ($null -ne $saved.hashMaxMb) { $hashMaxMb = [int]$saved.hashMaxMb }
+    if ($null -ne $saved.extraFolders) { $extraFolders = @($saved.extraFolders | ForEach-Object { [string]$_ }) }
 } catch { }
 
 # Results of actions carried out after the previous report, sent now so HIT SIEM can confirm them.
@@ -119,6 +122,28 @@ function Get-HitSiemFileRoots {
     }
     $roots.Add(@{ Path = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\StartUp'; User = 'All users'; Folder = 'Startup' })
     return $roots
+}
+
+# Extra folders set by the administrator (D:\, E:\Projects): only these file types are listed there, never the
+# Windows, Program Files and ProgramData folders, the recycle bin or AppData / node_modules below the root.
+# Listing only: quarantine is limited to Get-HitSiemFileRoots, so these files can never be moved.
+$HitSiemExtraExtensions = @('exe', 'msi', 'msix', 'appx', 'bat', 'cmd', 'ps1', 'psm1', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'wsh', 'hta',
+    'scr', 'com', 'pif', 'cpl', 'jar', 'reg', 'iso', 'img', 'vhd', 'vhdx', 'zip', 'rar', '7z', 'cab', 'tar', 'gz', 'tgz')
+$HitSiemExtraSkipNames = @('$Recycle.Bin', 'System Volume Information', '$WinREAgent', 'Recovery', 'Config.Msi', 'AppData', 'node_modules')
+
+function Get-HitSiemExtraSkipPaths {
+    $list = @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $env:ProgramData, (Join-Path $env:ProgramData 'HIT SIEM')) |
+        Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') }
+    return @($list | Select-Object -Unique)
+}
+
+# Accepts only a folder on a local fixed disk (no network drive, USB stick or CD), as a full path.
+function Test-HitSiemExtraRoot([string]$path) {
+    if ($path -notmatch '^[A-Za-z]:\\' -or $path -match '[*?"<>|]' -or $path.IndexOf(':', 2) -ge 0) { return $false }
+    if (@($path.Split('\') | Where-Object { $_ -eq '..' -or $_ -eq '.' }).Count -gt 0) { return $false }
+    try { $drive = New-Object IO.DriveInfo ($path.Substring(0, 1)) } catch { return $false }
+    if ($drive.DriveType -ne [IO.DriveType]::Fixed) { return $false }
+    return (Test-Path -LiteralPath $path -PathType Container)
 }
 
 # True when the path or any folder above it is a reparse point (junction, symbolic link, mount point, cloud
@@ -624,7 +649,46 @@ if ($collectFiles) {
             if ($list.Count -ge $maxFiles) { $script:filesTruncated = $true; break }
         }
 
-        $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+        # Extra folders after the user folders, so they never crowd those out. At most 10 minutes per run: a
+        # walk that runs out of time marks the list cut, and HIT SIEM then keeps the files it did not reach.
+        if ($extraFolders.Count -gt 0 -and $list.Count -lt $maxFiles) {
+            $skipList = Get-HitSiemExtraSkipPaths
+            $skip = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($s in $skipList) { [void]$skip.Add($s) }
+            $extSet = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+            foreach ($x in $HitSiemExtraExtensions) { [void]$extSet.Add('.' + $x) }
+            $deadline = (Get-Date).AddMinutes(10)
+            foreach ($rootPath in $extraFolders) {
+                $rootPath = $rootPath.Trim()
+                if ($rootPath.Length -gt 3) { $rootPath = $rootPath.TrimEnd('\') }
+                if (-not (Test-HitSiemExtraRoot $rootPath)) { $script:errors["extraFolder $rootPath"] = 'not a folder on a local fixed disk'; continue }
+                if (Test-HitSiemReparseInPath $rootPath) { $script:errors["extraFolder $rootPath"] = 'the folder or a folder above it is a junction or link'; continue }
+                if (@($skipList | Where-Object { $rootPath.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $rootPath.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+                    $script:errors["extraFolder $rootPath"] = 'Windows, Program Files and ProgramData are not listed'; continue
+                }
+                $stack = New-Object System.Collections.Generic.Stack[object]
+                $stack.Push(@((New-Object IO.DirectoryInfo $rootPath), 0))
+                while ($stack.Count -gt 0 -and $list.Count -lt $maxFiles) {
+                    if ((Get-Date) -gt $deadline) { $script:filesTruncated = $true; $script:errors['extraFolders'] = 'stopped after 10 minutes; files not reached keep their last known state'; break }
+                    $item = $stack.Pop()
+                    $dir = $item[0]; $depth = $item[1]
+                    try { $entries = $dir.GetFileSystemInfos() } catch { continue }
+                    foreach ($e in $entries) {
+                        if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+                        if ($e -is [IO.DirectoryInfo]) {
+                            if ($depth -ge 15 -or $HitSiemExtraSkipNames -contains $e.Name) { continue }
+                            if ($skip.Contains($e.FullName.TrimEnd('\'))) { continue }
+                            $stack.Push(@($e, ($depth + 1)))
+                        }
+                        elseif ($extSet.Contains($e.Extension)) { & $addFile $e $rootPath 'Other' }
+                    }
+                }
+                if ($list.Count -ge $maxFiles) { $script:filesTruncated = $true; break }
+                if ((Get-Date) -gt $deadline) { break }
+            }
+        }
+
+        $hosts =Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
         if (Test-Path -LiteralPath $hosts) { & $addFile (Get-Item -LiteralPath $hosts -Force) 'System' 'System' }
         $sha.Dispose()
 

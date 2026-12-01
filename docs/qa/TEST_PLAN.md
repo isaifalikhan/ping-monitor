@@ -209,9 +209,11 @@ Results: [TEST_RESULTS.md](TEST_RESULTS.md). Bugs: [BUGS.md](BUGS.md).
 |---|---|---|
 | EP-01 | Report route without key, with a wrong key, with an unknown token; 7 MB body with a wrong key | 401 each; the large body refused at once (BUG-013) |
 | EP-02 | Enroll with the kit key; token afterwards; key alone cannot take over; Workstation device; file search | 200 + token; 401; listed as enrolled; device type Workstation; 1 hit |
-| EP-03 | Quarantine: off by default; Viewer; unlisted file; system file; queue, cancel, deliver with the next answer, result recorded, sent action not cancellable | 403; 403; 400; 400; action handed out once, status done, audit EndpointQuarantineQueued |
-| EP-04 | Deployment kit | Zip with script 1.3.0, configuration (server, key, thumbprint), WEF subscription; Viewer 403 |
+| EP-03 | Quarantine: off by default; Viewer; unlisted file; system file; extra-folder (*Other*) file; queue, cancel, deliver with the next answer, result recorded, sent action not cancellable | 403; 403; 400; 400; 400 "listed only"; action handed out once, status done, audit EndpointQuarantineQueued |
+| EP-04 | Deployment kit | Zip with script 1.4.0, configuration (server, key, thumbprint), WEF subscription; Viewer 403 |
 | EP-05 | Script quarantine through junctions (xUnit, real junctions) | Refused inside and as the Downloads folder; normal file moved (BUG-012) |
+| EP-06 | Extra folders (2.0.6): UNC path, `..`, wildcard, relative path, 21 folders, Operator; save `d:`, ` E:/Projects/ `, empty, `D:\`; next report answer; kit; search folder *Other* | 400 ×5; 403; saved as `D:\`, `E:\Projects`; same list in the answer's settings and in `hitsiem-endpoint.json`; 1 hit |
+| EP-07 | Script with extra folders (xUnit, dry run of the real script) | Only .exe/.ps1/.7z/.msi listed as *Other*; .txt/.jpg, `AppData`, `node_modules` and a junction skipped; network path and `C:\Windows` refused in errors |
 
 ## 2.13 Documentation
 

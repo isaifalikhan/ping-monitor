@@ -194,7 +194,7 @@ public sealed partial class EndpointIngestService
         FileDelta? fileDelta = null;
         if (report.FilesCollected)
         {
-            var (delta, fileChanges) = EndpointDiff.Files(_store.FileState(row.Id), report.Files, baseline: row.FileCount is null);
+            var (delta, fileChanges) = EndpointDiff.Files(_store.FileState(row.Id), report.Files, baseline: row.FileCount is null, truncated: report.FilesTruncated);
             fileDelta = delta;
             changes.AddRange(fileChanges);
         }

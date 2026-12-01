@@ -1,4 +1,6 @@
-# HIT SIEM 2.0.5 — Feature list
+# HIT SIEM 2.0.6 — Feature list
+
+**Revision 2026-12-01 (2.0.6).** Adds EP-13: folders or drives chosen by an admin (`D:\`, `E:\Projects`) whose programs, scripts and archives are listed on every PC (endpoint script 1.4.0).
 
 **Revision 2026-11-30 (2.0.5).** Fixes BUG-011, BUG-012 and BUG-013 (backup of the PC database, quarantine through junctions, report-route credential check; endpoint script 1.3.0); BAK-01 and BAK-02 are Available again. Release status: [qa/RELEASE_REPORT_2.0.5.md](qa/RELEASE_REPORT_2.0.5.md).
 
@@ -61,9 +63,9 @@ because the browser on the build PC does not trust HIT SIEM’s self-signed cert
 | 11. Backup and restore | 7 | 6 | 0 | 1 |
 | 12. Pilot and support tools | 5 | 5 | 0 | 0 |
 | 13. Installation and upgrade | 8 | 2 | 1 | 5 |
-| 14. Endpoints (Windows PCs) | 12 | 8 | 0 | 4 |
-| **Total available** | **194** | **117** | **9** | **68** |
-| of which new in 2.0.2–2.0.4 | 19 | 11 | 0 | 8 |
+| 14. Endpoints (Windows PCs) | 13 | 8 | 0 | 5 |
+| **Total available** | **195** | **117** | **9** | **69** |
+| of which new in 2.0.2–2.0.6 | 20 | 11 | 0 | 9 |
 | ⛔ Not available (table G) | 8 | | | |
 
 ## 1. Platform
@@ -2693,6 +2695,21 @@ Windows Event Forwarding sends selected PC events to the HIT SIEM server. Endpoi
 | Requirements | Script 1.2 in NETLOGON. |
 | Permissions | Admin |
 | Status | 🧪 Pending pilot — the server side (handed out only when enabled, confirmation on the next report, cancel) is verified by `EndpointInventoryTests`; on the simulator a request while the setting was off was refused (HTTP 403); the move on a real PC is not recorded. |
+
+#### EP-13 · Extra folders and drives on PCs
+
+*New in 2.0.6.*
+
+| Field | Content |
+|---|---|
+| What it does | Lists the programs, scripts, disk images and archives in folders or drives an admin chooses (for example `D:\` or `E:\Projects`) on every PC, next to the user folders of EP-09. They show as folder *Other*, with the configured folder as location, and can be searched across all PCs. |
+| How it works | The list reaches the PCs with the next report answer (and is written into the deployment kit). Script 1.4.0 walks each folder after the user folders: only local fixed disks (no network drives, USB sticks or CDs), never Windows, Program Files or ProgramData, and not into `AppData`, `node_modules`, the recycle bin or junctions. File types: .exe, .msi, .msix, .appx, .bat, .cmd, .ps1, .psm1, .vbs, .vbe, .js, .jse, .wsf, .wsh, .hta, .scr, .com, .pif, .cpl, .jar, .reg, .iso, .img, .vhd, .vhdx, .zip, .rar, .7z, .cab, .tar, .gz, .tgz. The file and hash limits of EP-09 are shared, with the user folders listed first; at most 10 minutes per run. A newly added folder is a baseline (no alerts on its first list), a removed folder is dropped without alerts, and files not reached in a cut list are kept. |
+| What you see | Machine page → Files (folder *Other*); Endpoints → Files search; a refused folder is named in the machine's collection errors. |
+| Alerts | A-72 for new programs and scripts in a folder that was already listed. |
+| Configuration | Endpoints → Deployment → *Extra folders to list on every PC* (up to 20; empty by default). |
+| Requirements | Script 1.4.0 in NETLOGON. |
+| Permissions | Admin (settings); Viewer, Operator, Admin (view). **Never quarantined:** the server refuses it, and the script only touches the user folders. |
+| Status | 🧪 Pending pilot — validation, normalisation, baseline and quarantine refusal verified by `EndpointInventoryTests` and black-box EP-03/EP-06; a dry run of the script on the build PC listed only the chosen file types and refused a network path and `C:\Windows`; not yet run by GPO as SYSTEM on real PCs. |
 
 
 ---
