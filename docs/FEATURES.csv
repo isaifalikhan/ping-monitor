@@ -193,6 +193,7 @@
 "EP-10","14. Endpoints (Windows PCs)","File change history and alerts","✅ Available","EndpointInventoryTests."
 "EP-11","14. Endpoints (Windows PCs)","File search across machines","✅ Available","EndpointInventoryTests."
 "EP-12","14. Endpoints (Windows PCs)","File quarantine (opt-in)","🧪 Pending pilot","the server side (handed out only when enabled, confirmation on the next report, cancel) is verified by EndpointInventoryTests; on the simulator a request while the setting was off was refused (HTTP 403); the move on a real PC is not recorded."
+"EP-13","14. Endpoints (Windows PCs)","Extra folders and drives on PCs","🧪 Pending pilot","validation, normalisation, baseline and quarantine refusal verified by EndpointInventoryTests and black-box EP-03/EP-06; a dry run of the script on the build PC listed only the chosen file types and refused a network path and C:\Windows; not yet run by GPO as SYSTEM on real PCs."
 "NA-01","Switch monitoring","SNMP v1 polling","⛔ Not available","Polling uses v2c or v3 only (v1 traps are received). Devices that only speak SNMP v1 cannot be polled."
 "NA-02","Switch monitoring","Alerts on port discards","⛔ Not available","Discards are stored and graphed, but there is no metric key, so no rule can alert on them."
 "NA-03","Device inventory","CSV import dry run","⛔ Not available","The import creates valid rows immediately; there is no preview/validate-only step (discovery does have a review step)."
